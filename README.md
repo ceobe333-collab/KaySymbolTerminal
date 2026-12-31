@@ -1,23 +1,28 @@
 # 小刻终端 · KayDeck Terminal
 
-**Windows 全桌面交互应用**　|　v4.0.0-alpha.3　|　Windows x64　|　END-01
+> [!WARNING]
+> **项目仍在早期重构，当前版本仅供体验与反馈。** 界面布局、功能入口和交互方式都可能大幅调整、移除或重做。现有截图、演示和开发计划只反映各自阶段的设计，最终版本可能与它们差别很大。
+>
+> **v4 暂无桌宠。** 如果你是看过小刻桌宠或弹窗工具的演示后来的，请先看下方的旧版说明。需要稳定日用或依赖准时提醒的用户，建议等后续版本。
 
-在同一块桌面上打开文件、安排事项、计时、播放本地音频和处理文字。需要在其他应用里输入符号时，可直接呼出快捷输入条，连续输入后再收起。
+## 下载前先选对版本
 
-当前为开发预览。应用使用普通无边框窗口，每次显示在一块屏幕上。它保留 Explorer、原壁纸和桌面图标。仓库沿用 `KaySymbolTerminal`，程序内中文名为「刻录终端」。当前主线为全桌面预览版。
-
-## 版本选择
-
-| 版本 | 适合的使用方式 | 获取 |
+| 你想体验什么 | 对应版本 | 下载前须知 |
 | --- | --- | --- |
-| **v4.0.0-alpha.3** | 全桌面交互，桌宠暂停，END-01 单主题 | [Windows x64 预览版](https://github.com/ceobe333-collab/KaySymbolTerminal/releases/tag/v4.0.0-alpha.3) · [原版说明](docs/ALPHA_3_ORIGINAL.md) |
-| **v3.6.0** | 保留桌宠、弹窗工具与双主题的跨代停留版，独立保留 | [Windows x64 旧版](https://github.com/ceobe333-collab/KaySymbolTerminal/releases/tag/v3.6.0) · [源码快照](https://github.com/ceobe333-collab/KaySymbolTerminal/tree/v3.6.0) |
+| 小刻桌宠、独立弹窗和双主题 | [v3.6.0 · 旧版留档](https://github.com/ceobe333-collab/KaySymbolTerminal/releases/tag/v3.6.0) | 保留重构前的形态。GitHub 的 Latest 指向这一代，当前开发工作已转向 v4。 |
+| 全桌面工作区、专注计时和快捷输入 | [v4.0.0-alpha.3 · 早期试用](https://github.com/ceobe333-collab/KaySymbolTerminal/releases/tag/v4.0.0-alpha.3) | 工具整合进主窗口，仅开放 END-01 主题。桌宠开发暂停，旧版独立工具面板已取消。 |
 
-两个版本均为未签名程序。切换前请从托盘彻底退出另一版，避免全局快捷键冲突。v3 使用 `%APPDATA%\KaySymbolTerminal`，v4 预览版使用 `%APPDATA%\KayDeckPreview4`。请分别备份，勿直接覆盖配置。
+**试用前请备份。** 两版均为未签名的 Windows x64 程序。v4 尚未完成 Windows 实机全面验收，尤其是中文输入法、连续输入、多屏缩放和运行流畅度。建议先用临时文本和测试事项体验。后续版本的数据兼容性尚未确定。
 
-## 上手
+切换前请从托盘彻底退出另一版。v3 使用 `%APPDATA%\KaySymbolTerminal`，v4 预览版使用 `%APPDATA%\KayDeckPreview4`。两版请分别备份，v4 不会自动迁移 v3 数据。
 
-先从托盘退出正在运行的旧版，备份 `%APPDATA%\KayDeckPreview4`。已有预览程序时，启动 `KayDeckTerminal-v4.0.0-alpha.3-Windows-x64.exe`。程序打开在鼠标所在屏幕，首次试用建议保持开机自启关闭。
+## v4.0.0-alpha.3 试用说明
+
+以下操作只对应这一版。应用使用普通无边框窗口，每次在一块屏幕上显示，保留原有的 Windows 桌面、壁纸和图标。程序内中文名为「刻录终端」，仓库沿用 `KaySymbolTerminal`。
+
+如果实际表现与下方说明不符，欢迎[提交反馈](https://github.com/ceobe333-collab/KaySymbolTerminal/issues)。请附上版本号、Windows 版本、屏幕缩放比例、操作步骤及实际结果，截图前请遮挡个人信息。
+
+启动 `KayDeckTerminal-v4.0.0-alpha.3-Windows-x64.exe`。程序打开在鼠标所在屏幕，首次试用建议保持开机自启关闭。
 
 | 想做什么 | 操作与边界 |
 | --- | --- |
@@ -29,7 +34,7 @@
 | 向外部编辑器插入 | 先将光标放入编辑器，默认 Ctrl+Alt+空格呼出九格快捷输入条。F2 带查询和目标进入完整检索。目标失效后停止发送。 |
 | 只复制符号 | 从桌面直接进入符号页，未绑定外部目标时，选择符号即可复制。也可选择「复制并收起」。 |
 
-## 本轮范围
+## 当前试用范围与开发方向
 
 - **全桌面**。事项、专注、磁带机、曲库、世界时钟、日常提醒、符号输入、简繁转换、声音创作和设置共用主窗口。沿用原有表盘、卡片悬浮、点击反馈和可关闭的倾斜。v3.6.0 独立工具弹窗已退役。
 - **保留的独立窗口**。快捷输入条、到时提醒、可选歌词条及系统文件选择器各有独立用途。桌宠交互与动画暂停，静态图标、托盘和全局热键保留。
