@@ -1,0 +1,294 @@
+→|向右箭头|Right arrow|箭头 方向 right arrow
+←|向左箭头|Left arrow|箭头 方向 left arrow
+↑|向上箭头|Up arrow|箭头 方向 up arrow
+↓|向下箭头|Down arrow|箭头 方向 down arrow
+↔|左右箭头|Left right arrow|双向 水平 arrow
+↕|上下箭头|Up down arrow|双向 垂直 arrow
+↗|右上箭头|North east arrow|斜箭头 diagonal
+↘|右下箭头|South east arrow|斜箭头 diagonal
+↖|左上箭头|North west arrow|斜箭头 diagonal
+↙|左下箭头|South west arrow|斜箭头 diagonal
+⇒|向右双线箭头|Right double arrow|箭头 推出 implies
+⇐|向左双线箭头|Left double arrow|箭头
+⇔|左右双线箭头|Left right double arrow|当且仅当 iff 等价 equivalent
+⇧|上档键|Shift key|箭头 键盘
+↵|回车键|Return arrow|换行 回车 enter
+⏎|回车|Return symbol|换行 enter keyboard
+⌘|Command 键|Command key|键盘 mac
+⌥|Option 键|Option key|键盘 mac
+⌫|退格键|Backspace|键盘 删除 delete
+⎋|退出键|Escape key|键盘 esc
+✓|对号|Check mark|正确 勾 选中 打勾 tick
+✔|粗对号|Heavy check mark|正确 勾 对 已完成
+✗|叉号|Ballot X|错误 叉 不对 cross x
+✕|叉形|Multiplication X|关闭 关 close
+☐|空复选框|Empty checkbox|方框 清单 待办 ballot box
+☑|已勾选复选框|Checked checkbox|打勾 清单 checkbox
+☒|叉选复选框|Crossed checkbox|叉 清单 checkbox
+★|五角星|Black star|收藏 星星 favourite favorite
+☆|空心五角星|White star|收藏 星星
+●|实心圆|Black circle|圆形 标点 形状 bullet
+○|空心圆|White circle|圆形 形状
+◉|圆形靶心|Fisheye circle|形状 目标 target
+■|实心方块|Black square|方形 形状
+□|空心方块|White square|方形 形状
+▲|上三角|Up triangle|形状 triangle
+▼|下三角|Down triangle|形状 triangle
+◆|实心菱形|Black diamond|形状 diamond
+◇|空心菱形|White diamond|形状 diamond
+◊|菱形|Lozenge|形状 diamond
+⊙|内点圆|Circled dot|圆 点 太阳 sun
+◯|大空心圆|Large circle|形状 round
+•|项目符号|Bullet|列表 点 中点 point
+·|间隔号|Middle dot|中点 标点 dot
+・|片假名间隔号|Katakana middle dot|中点 标点 dot
+‣|三角项目符号|Triangular bullet|列表 point
+⁃|短横项目符号|Hyphen bullet|列表 point
+…|省略号|Ellipsis|标点 三个点 dots
+—|长破折号|Em dash|标点 横线 dash
+–|短破折号|En dash|标点 横线 dash
+‑|不换行连字符|Non-breaking hyphen|连接号 短横线
+−|数学减号|Minus sign|减号 数学 运算 subtract
+、|顿号|Ideographic comma|标点 comma
+。|中文句号|Ideographic full stop|标点 period
+，|全角逗号|Fullwidth comma|标点 comma
+：|全角冒号|Fullwidth colon|标点 colon
+；|全角分号|Fullwidth semicolon|标点 semicolon
+？|全角问号|Fullwidth question mark|标点 question
+！|全角感叹号|Fullwidth exclamation mark|标点 exclamation
+～|全角波浪号|Fullwidth tilde|标点 波浪
+「|左直角引号|Left corner bracket|标点 引用 引号
+」|右直角引号|Right corner bracket|标点 引用 引号
+『|左双直角引号|Left white corner bracket|标点 引用 引号
+』|右双直角引号|Right white corner bracket|标点 引用 引号
+“|左双引号|Left double quote|标点 引用 curly
+”|右双引号|Right double quote|标点 引用 curly
+‘|左单引号|Left single quote|标点 引用 curly
+’|右单引号|Right single quote|标点 引用 curly apostrophe
+《|左书名号|Left double angle bracket|标点 书名
+》|右书名号|Right double angle bracket|标点 书名
+【|左方头括号|Left black lenticular bracket|标点 中括号
+】|右方头括号|Right black lenticular bracket|标点 中括号
+（|左全角括号|Fullwidth open parenthesis|标点
+）|右全角括号|Fullwidth close parenthesis|标点
+〔|左六角括号|Left tortoise shell bracket|标点
+〕|右六角括号|Right tortoise shell bracket|标点
+«|左法式引号|Left guillemet|标点 引号 french
+»|右法式引号|Right guillemet|标点 引号 french
+§|章节符号|Section sign|段落 法律 办公
+¶|段落符号|Pilcrow|排版 办公 paragraph
+†|剑号|Dagger|脚注 办公 footnote
+‡|双剑号|Double dagger|脚注 办公 footnote
+※|参考标记|Reference mark|注释 脚注 footnote
+©|版权符号|Copyright|版权 著作权
+®|注册商标|Registered trademark|商标 商务
+™|商标符号|Trademark|商标 商务
+℠|服务标记|Service mark|商标 商务
+№|编号符号|Numero sign|数字 序号 number
+#|井号|Number sign|键盘 话题 标签 hashtag
+@|艾特符号|At sign|邮件 艾特
+‰|千分号|Per mille|比例 万分 千分
+‱|万分号|Per ten thousand|基点 比例 basis point
+%|百分号|Percent sign|比例 percentage
+¥|人民币或日元符号|Yen or yuan sign|货币 人民币 日元 元 rmb cny jpy
+￥|全角人民币符号|Fullwidth yen sign|货币 人民币 日元 元 rmb cny
+$|美元符号|Dollar sign|货币 美元 us usd
+¢|分币符号|Cent sign|货币 美分 cents
+€|欧元符号|Euro sign|货币 欧元 eur
+£|英镑符号|Pound sterling|货币 英镑 gbp
+₩|韩元符号|Won sign|货币 韩元 krw
+₹|卢比符号|Indian rupee|货币 印度 卢比 inr
+₽|卢布符号|Ruble sign|货币 卢布 rub
+₿|比特币符号|Bitcoin sign|货币 加密 btc
+₫|越南盾符号|Dong sign|货币 越南 vnd
+฿|泰铢符号|Baht sign|货币 泰国 thb
+₱|比索符号|Peso sign|货币 菲律宾 php
+₺|里拉符号|Lira sign|货币 土耳其 try
+₪|谢克尔符号|New shekel sign|货币 以色列 ils
+₴|格里夫纳符号|Hryvnia sign|货币 乌克兰 uah
+₦|奈拉符号|Naira sign|货币 尼日利亚 ngn
+♩|四分音符|Quarter note|音乐 音符 music
+♪|八分音符|Eighth note|音乐 音符 music
+♫|连结八分音符|Beamed eighth notes|音乐 音符 music
+♬|连结十六分音符|Beamed sixteenth notes|音乐 音符 music
+♭|降号|Musical flat|音乐 乐理 music
+♮|还原号|Musical natural|音乐 乐理 music
+♯|升号|Musical sharp|音乐 乐理 music
+♠|黑桃|Spade suit|扑克牌 cards
+♥|红心|Heart suit|扑克牌 爱心 love cards
+♣|梅花|Club suit|扑克牌 cards
+♦|方块|Diamond suit|扑克牌 cards
+♔|白王|White chess king|国际象棋 棋牌
+♕|白后|White chess queen|国际象棋 棋牌
+♖|白车|White chess rook|国际象棋 棋牌
+♗|白象|White chess bishop|国际象棋 棋牌
+♘|白马|White chess knight|国际象棋 棋牌
+♙|白兵|White chess pawn|国际象棋 棋牌
+♚|黑王|Black chess king|国际象棋 棋牌
+♛|黑后|Black chess queen|国际象棋 棋牌
+♜|黑车|Black chess rook|国际象棋 棋牌
+♝|黑象|Black chess bishop|国际象棋 棋牌
+♞|黑马|Black chess knight|国际象棋 棋牌
+♟|黑兵|Black chess pawn|国际象棋 棋牌
+①|带圈数字一|Circled digit one|数字 序号 1 circle
+②|带圈数字二|Circled digit two|数字 序号 2 circle
+③|带圈数字三|Circled digit three|数字 序号 3 circle
+④|带圈数字四|Circled digit four|数字 序号 4 circle
+⑤|带圈数字五|Circled digit five|数字 序号 5 circle
+⑥|带圈数字六|Circled digit six|数字 序号 6 circle
+⑦|带圈数字七|Circled digit seven|数字 序号 7 circle
+⑧|带圈数字八|Circled digit eight|数字 序号 8 circle
+⑨|带圈数字九|Circled digit nine|数字 序号 9 circle
+⑩|带圈数字十|Circled number ten|数字 序号 10 circle
+[tech]
+±|正负号|Plus minus|数学 公差 容差 tolerance
+∓|负正号|Minus plus|数学 公差 容差 tolerance
+×|乘号|Multiplication sign|数学 运算 乘以 尺寸 times
+÷|除号|Division sign|数学 运算 除以 divide
+≠|不等于|Not equal|数学 运算
+≈|约等于|Approximately equal|数学 近似
+≃|渐近等于|Asymptotically equal|数学 约等
+≡|恒等于|Identical to|数学 全等 同余 congruence
+≤|小于等于|Less than or equal|数学 比较
+≥|大于等于|Greater than or equal|数学 比较
+≪|远小于|Much less than|数学 比较
+≫|远大于|Much greater than|数学 比较
+√|平方根号|Square root|数学 开方 radical
+∛|立方根号|Cube root|数学 开方
+∜|四次方根号|Fourth root|数学 开方
+∞|无穷大|Infinity|数学 无限 无穷
+∑|求和|Summation|数学 西格玛 sigma
+∏|连乘|Product|数学
+∫|积分号|Integral|数学 calculus
+∬|二重积分|Double integral|数学 calculus
+∮|围道积分|Contour integral|数学 闭合 环路 calculus
+∂|偏导数|Partial derivative|数学 微积分
+∇|纳布拉算子|Nabla|数学 梯度 gradient
+∆|增量符号|Increment|数学 差分 delta
+∝|正比于|Proportional to|数学 比例
+∴|所以|Therefore|数学 证明
+∵|因为|Because|数学 证明
+∈|属于|Element of|数学 集合
+∉|不属于|Not an element of|数学 集合
+∅|空集|Empty set|数学 集合
+∩|交集|Intersection|数学 集合
+∪|并集|Union|数学 集合
+⊂|真子集|Subset of|数学 集合
+⊆|子集或相等|Subset or equal|数学 集合
+⊃|真超集|Superset of|数学 集合
+⊇|超集或相等|Superset or equal|数学 集合
+∀|任意|For all|数学 逻辑
+∃|存在|There exists|数学 逻辑
+¬|逻辑非|Logical not|数学 逻辑
+∧|逻辑与|Logical and|数学 逻辑
+∨|逻辑或|Logical or|数学 逻辑
+⊕|异或或直和|Circled plus|数学 逻辑 XOR
+⊗|张量积|Tensor product|数学
+∥|平行|Parallel to|工程 几何 CAD 公差
+⊥|垂直|Perpendicular|工程 几何 CAD 公差
+∠|角|Angle|工程 几何 CAD 角度
+∡|有度量的角|Measured angle|工程 几何 CAD
+⌀|直径符号|Diameter sign|工程 机械 CAD 孔径 直径 phi
+Ø|斜杠 O|O with stroke|字母 直径 近似
+⦿|同心圆|Circled bullet|工程 圆 相似 concentricity
+◎|双圆|Bullseye|工程 圆 concentricity
+⌖|位置度符号|Position indicator|工程 制图 CAD 公差 位置度
+⌯|对称度符号|Symmetry|工程 制图 CAD 公差 对称
+⌭|圆柱度符号|Cylindricity|工程 制图 CAD 公差 圆柱度
+⌔|轮廓符号|Sector|工程 制图 CAD 公差
+⌒|圆弧|Arc|工程 制图 CAD 曲线
+⏤|直线度符号|Straightness|工程 制图 CAD 公差
+⏥|平面度符号|Flatness|工程 制图 CAD 公差
+⏦|交流电符号|AC current|工程 电气 交流电
+⎓|直流电符号|Direct current|工程 电气 直流电 dc
+⏚|接地符号|Earth ground|工程 电气 地线
+⏻|电源符号|Power symbol|工程 电气 开关 按键
+⏼|开关符号|Power on off|工程 电气 开关 按键
+⌑|方形垫圈|Square lozenge|工程 制图 CAD
+⌴|沉孔符号|Counterbore|工程 机械 CAD
+⌵|埋头孔符号|Countersink|工程 机械 CAD
+↧|深度符号|Depth symbol|工程 机械 CAD 钻孔 孔深
+°|度数符号|Degree sign|角度 摄氏 温度 工程 单位
+′|角分或英尺|Prime|工程 单位 英尺 角度 分 feet
+″|角秒或英寸|Double prime|工程 单位 英寸 角度 秒 inch
+℃|摄氏度|Degree Celsius|工程 温度 单位 celsius
+℉|华氏度|Degree Fahrenheit|工程 温度 单位 fahrenheit
+µ|微量单位前缀|Micro sign|工程 单位 微米 micrometer
+Ω|大写欧米伽|Greek capital omega|工程 单位 电阻 欧姆 ohm omega
+Ω|欧姆符号|Ohm sign|工程 单位 电阻 欧姆 omega
+Å|埃符号|Angstrom sign|工程 单位 长度
+ℓ|升单位符号|Script small l|工程 单位 公升 liter
+℮|估计量标记|Estimated sign|工程 单位 包装
+㎜|毫米|Square mm|工程 单位 长度 millimeter
+㎝|厘米|Square cm|工程 单位 长度 centimeter
+㎞|千米|Square km|工程 单位 长度 kilometer km
+㎏|千克|Square kg|工程 单位 质量 kilogram
+㎎|毫克|Square mg|工程 单位 质量 milligram
+㎖|毫升|Square ml|工程 单位 容积 milliliter
+㎐|赫兹|Square Hz|工程 单位 频率 hertz
+㎑|千赫兹|Square kHz|工程 单位 频率 hertz
+㎒|兆赫兹|Square MHz|工程 单位 频率 hertz
+㎓|吉赫兹|Square GHz|工程 单位 频率 hertz
+㎩|帕斯卡|Square Pa|工程 单位 压力 pascal
+㎪|千帕|Square kPa|工程 单位 压力 pascal
+㎡|平方米|Square meter|工程 单位 面积
+㎠|平方厘米|Square centimeter|工程 单位 面积
+㎥|立方米|Cubic meter|工程 单位 体积
+㎧|米每秒|Meter per second|工程 单位 速度
+㎨|米每二次方秒|Meter per second squared|工程 单位 加速度
+α|小写阿尔法|Greek alpha|希腊 字母
+β|小写贝塔|Greek beta|希腊 字母
+γ|小写伽马|Greek gamma|希腊 字母
+δ|小写德尔塔|Greek delta|希腊 字母
+Δ|大写德尔塔|Greek capital delta|希腊 字母
+ε|小写埃普西隆|Greek epsilon|希腊 字母
+ζ|小写泽塔|Greek zeta|希腊 字母
+η|小写伊塔|Greek eta|希腊 字母
+θ|小写西塔|Greek theta|希腊 字母
+Θ|大写西塔|Greek capital theta|希腊 字母
+ι|小写约塔|Greek iota|希腊 字母
+κ|小写卡帕|Greek kappa|希腊 字母
+λ|小写兰姆达|Greek lambda|希腊 字母
+Λ|大写兰姆达|Greek capital lambda|希腊 字母
+μ|小写缪|Greek mu|希腊 字母
+ν|小写纽|Greek nu|希腊 字母
+ξ|小写克西|Greek xi|希腊 字母
+ο|小写奥密克戎|Greek omicron|希腊 字母
+π|小写派|Greek pi|希腊 字母 圆周率
+Π|大写派|Greek capital pi|希腊 字母
+ρ|小写柔|Greek rho|希腊 字母
+σ|小写西格玛|Greek sigma|希腊 字母
+Σ|大写西格玛|Greek capital sigma|希腊 字母
+τ|小写陶|Greek tau|希腊 字母
+υ|小写宇普西隆|Greek upsilon|希腊 字母
+φ|小写斐|Greek phi|希腊 字母 直径
+Φ|大写斐|Greek capital phi|希腊 字母 直径
+χ|小写希|Greek chi|希腊 字母
+ψ|小写普西|Greek psi|希腊 字母
+ω|小写欧米伽|Greek omega|希腊 字母
+⁰|上标零|Superscript zero|指数 0
+¹|上标一|Superscript one|指数 1
+²|上标二|Superscript two|指数 2 平方
+³|上标三|Superscript three|指数 3 立方
+⁴|上标四|Superscript four|指数 4
+⁵|上标五|Superscript five|指数 5
+⁶|上标六|Superscript six|指数 6
+⁷|上标七|Superscript seven|指数 7
+⁸|上标八|Superscript eight|指数 8
+⁹|上标九|Superscript nine|指数 9
+₀|下标零|Subscript zero|指数 0
+₁|下标一|Subscript one|指数 1
+₂|下标二|Subscript two|指数 2
+₃|下标三|Subscript three|指数 3
+₄|下标四|Subscript four|指数 4
+₅|下标五|Subscript five|指数 5
+₆|下标六|Subscript six|指数 6
+₇|下标七|Subscript seven|指数 7
+₈|下标八|Subscript eight|指数 8
+₉|下标九|Subscript nine|指数 9
+½|二分之一|One half|分数 fraction 1/2
+⅓|三分之一|One third|分数 fraction 1/3
+⅔|三分之二|Two thirds|分数 fraction 2/3
+¼|四分之一|One quarter|分数 fraction 1/4
+¾|四分之三|Three quarters|分数 fraction 3/4
+⅛|八分之一|One eighth|分数 fraction 1/8
