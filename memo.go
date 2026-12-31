@@ -9,7 +9,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	_ "time/tzdata"
 )
 
 const memoPerPage = 4
@@ -28,14 +30,14 @@ const (
 )
 
 const (
-	memoSlideDuration     = 220 * time.Millisecond
-	memoCardFlashDuration = 220 * time.Millisecond
-	memoControlTweenTime  = 160 * time.Millisecond
-	dailyPowerDuration    = 440 * time.Millisecond
-	dailyRingDuration     = 320 * time.Millisecond
-	timerRunDuration      = 220 * time.Millisecond
-	timerResetDuration    = 320 * time.Millisecond
-	timerModeDuration     = 180 * time.Millisecond
+	memoSlideDuration       = 220 * time.Millisecond
+	memoCardFlashDuration   = 220 * time.Millisecond
+	memoControlTweenTime    = 160 * time.Millisecond
+	dailyPowerDuration      = 440 * time.Millisecond
+	dailyRingDuration       = 320 * time.Millisecond
+	timerRunDuration        = 220 * time.Millisecond
+	timerResetDuration      = 320 * time.Millisecond
+	timerModeDuration       = 180 * time.Millisecond
 	timerPulseDuration      = 280 * time.Millisecond
 	timerPusherDuration     = 200 * time.Millisecond
 	memoDetailPulseDuration = 240 * time.Millisecond
@@ -97,7 +99,7 @@ var defaultCategoryNamesEN = map[string]string{
 var defaultHabitTitlesEN = map[string]string{
 	"晨间补水 300ml": "Morning water 300ml",
 	"起身拉伸与远眺":    "Stretch & eye break",
-	"下午茶与补水":    "Afternoon tea & water",
+	"下午茶与补水":     "Afternoon tea & water",
 	"今日复盘与清零":    "Daily review & reset",
 }
 
@@ -447,7 +449,7 @@ type memoStore struct {
 
 func memosPath() string {
 	if path, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(path, "KaySymbolTerminal", "memos.json")
+		return filepath.Join(path, previewDir, "memos.json")
 	}
 	return ""
 }
@@ -463,11 +465,11 @@ func defaultHabits() []dailyHabit {
 
 func loadMemos() memoStore {
 	s := memoStore{
-		habits:        defaultHabits(),
-		cities:        defaultWorldCities(),
-		categories:    defaultMemoCategories(),
-		catEditIdx:    -1,
-		primaryCityID: "local",
+		habits:          defaultHabits(),
+		cities:          defaultWorldCities(),
+		categories:      defaultMemoCategories(),
+		catEditIdx:      -1,
+		primaryCityID:   "local",
 		cardFlashTab:    -1,
 		cardFlashIdx:    -1,
 		detailPressSlot: -1,
@@ -682,22 +684,15 @@ func (s *memoStore) ensureCitiesValid() {
 
 func (s *memoStore) save() {
 	p := memosPath()
-	if p == "" || os.MkdirAll(filepath.Dir(p), 0o700) != nil {
-		return
-	}
 	s.ensureCategoriesValid()
-	data, err := json.MarshalIndent(memoDiskData{
+	saveDocument(p, memoDiskData{
 		Items:             s.items,
 		Habits:            s.habits,
 		Cities:            s.cities,
 		Categories:        s.categories,
 		PrimaryCityID:     s.primaryCityID,
 		DailyDisabledDate: s.dailyDisabledDate,
-	}, "", "  ")
-	if err != nil {
-		return
-	}
-	_ = os.WriteFile(p, data, 0o600)
+	})
 }
 
 func (s *memoStore) isDailyEnabled(now time.Time) bool {
@@ -2002,14 +1997,75 @@ func (s *memoStore) pageCount() int {
 }
 
 // cityLocalTime returns the city's current time and its offset difference from local time in minutes.
+var cityAreas = map[string]string{
+	"bjs": "Asia/Shanghai",
+	"hkg": "Asia/Hong_Kong",
+	"tpe": "Asia/Taipei",
+	"sin": "Asia/Singapore",
+	"tyo": "Asia/Tokyo",
+	"sel": "Asia/Seoul",
+	"syd": "Australia/Sydney",
+	"mel": "Australia/Melbourne",
+	"nou": "Pacific/Noumea",
+	"akl": "Pacific/Auckland",
+	"tbu": "Pacific/Tongatapu",
+	"cxi": "Pacific/Kiritimati",
+	"bkk": "Asia/Bangkok",
+	"jkt": "Asia/Jakarta",
+	"dac": "Asia/Dhaka",
+	"del": "Asia/Kolkata",
+	"khi": "Asia/Karachi",
+	"dxb": "Asia/Dubai",
+	"mow": "Europe/Moscow",
+	"ist": "Europe/Istanbul",
+	"ruh": "Asia/Riyadh",
+	"cai": "Africa/Cairo",
+	"ath": "Europe/Athens",
+	"jnb": "Africa/Johannesburg",
+	"par": "Europe/Paris",
+	"ber": "Europe/Berlin",
+	"zrh": "Europe/Zurich",
+	"lon": "Europe/London",
+	"lis": "Europe/Lisbon",
+	"utc": "UTC",
+	"pdl": "Atlantic/Azores",
+	"fen": "America/Noronha",
+	"sao": "America/Sao_Paulo",
+	"bue": "America/Argentina/Buenos_Aires",
+	"scl": "America/Santiago",
+	"nyc": "America/New_York",
+	"yyz": "America/Toronto",
+	"chi": "America/Chicago",
+	"mex": "America/Mexico_City",
+	"den": "America/Denver",
+	"lax": "America/Los_Angeles",
+	"sfo": "America/Los_Angeles",
+	"yvr": "America/Vancouver",
+	"anc": "America/Anchorage",
+	"hnl": "Pacific/Honolulu",
+	"ppg": "Pacific/Pago_Pago",
+}
+var cityZones sync.Map
+
 func cityLocalTime(c worldCity, now time.Time) (time.Time, int) {
 	if c.Tag == "LOC" {
 		return now, 0
 	}
 	_, localOff := now.Zone()
-	diffMin := (c.OffsetSec - localOff) / 60
-	loc := time.FixedZone(c.Tag, c.OffsetSec)
-	return now.In(loc), diffMin
+	if name, ok := cityAreas[c.ID]; ok {
+		zone, ok := cityZones.Load(name)
+		if !ok {
+			if loc, err := time.LoadLocation(name); err == nil {
+				zone, _ = cityZones.LoadOrStore(name, loc)
+			}
+		}
+		if loc, ok := zone.(*time.Location); ok {
+			t := now.In(loc)
+			_, off := t.Zone()
+			return t, (off - localOff) / 60
+		}
+	}
+	return now.In(time.FixedZone(c.Tag, c.OffsetSec)), (c.OffsetSec - localOff) / 60
 }
 
 func formatCityDiffShort(diffMin int) string {
@@ -2284,12 +2340,12 @@ var (
 	memoComposeTitleFrame = box{496, 172, 392, 42}
 
 	// Calendar Dropdown Picker geometry (overlays composer cleanly when open)
-	memoCalDropBox      = box{592, 166, 296, 268}
-	memoCalPrevBtn      = box{602, 174, 28, 24}
-	memoCalNextBtn      = box{850, 174, 28, 24}
-	memoCalTodayBtn     = box{602, 398, 80, 26}
-	memoCalTomorrowBtn  = box{688, 398, 80, 26}
-	memoCalCloseBtn     = box{812, 398, 66, 26}
+	memoCalDropBox     = box{592, 166, 296, 268}
+	memoCalPrevBtn     = box{602, 174, 28, 24}
+	memoCalNextBtn     = box{850, 174, 28, 24}
+	memoCalTodayBtn    = box{602, 398, 80, 26}
+	memoCalTomorrowBtn = box{688, 398, 80, 26}
+	memoCalCloseBtn    = box{812, 398, 66, 26}
 
 	// Custom Event Category Rail arrows & Manager Panel geometry
 	memoComposeCatManageBtn = box{832, 221, 56, 20}
@@ -2302,15 +2358,15 @@ var (
 	memoCatSubmitBtn        = box{780, 166, 96, 36}
 	memoCatPrevBtn          = box{788, 398, 28, 24}
 	memoCatNextBtn          = box{848, 398, 28, 24}
-	memoComposeTitleEdit  = box{508, 189, 368, 21}
-	memoComposeSliderBox  = box{496, 244, 392, 36}
-	memoComposeUrgKnob    = box{496, 294, 192, 142}
-	memoComposeLeadKnob   = box{696, 294, 192, 142}
-	memoComposeCancelKey  = box{496, footerBtnY, 192, footerBtnH}
-	memoComposeConfirmKey = box{696, footerBtnY, 192, footerBtnH}
-	dailyEditCancelKey    = box{496, footerBtnY, 125, footerBtnH}
-	dailyEditDelKey       = box{629, footerBtnY, 125, footerBtnH}
-	dailyEditConfirmKey   = box{762, footerBtnY, 126, footerBtnH}
+	memoComposeTitleEdit    = box{508, 189, 368, 21}
+	memoComposeSliderBox    = box{496, 244, 392, 36}
+	memoComposeUrgKnob      = box{496, 294, 192, 142}
+	memoComposeLeadKnob     = box{696, 294, 192, 142}
+	memoComposeCancelKey    = box{496, footerBtnY, 192, footerBtnH}
+	memoComposeConfirmKey   = box{696, footerBtnY, 192, footerBtnH}
+	dailyEditCancelKey      = box{496, footerBtnY, 125, footerBtnH}
+	dailyEditDelKey         = box{629, footerBtnY, 125, footerBtnH}
+	dailyEditConfirmKey     = box{762, footerBtnY, 126, footerBtnH}
 )
 
 // Single-source-of-truth geometry for SLOT 01 2x2 expansion bay cards.

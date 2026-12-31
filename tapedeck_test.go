@@ -11,8 +11,8 @@ func TestTapeDeckEndfieldBaselineAndHoverAccordionRack(t *testing.T) {
 	if s.loadedIdx != 0 || s.ejected || s.currentCart().Code != "END-01" {
 		t.Fatalf("unexpected initial tape deck state: %+v", s)
 	}
-	if tapeRackSlotCount != 6 || tapeActiveSlotCount != 2 {
-		t.Fatalf("expected 6 rack slots with 2 active themes (Endfield & Rhine Lab), got %d / %d", tapeRackSlotCount, tapeActiveSlotCount)
+	if tapeRackSlotCount != 6 || tapeActiveSlotCount != 1 {
+		t.Fatalf("expected 6 rack slots with only 1 active theme (Endfield), got %d / %d", tapeRackSlotCount, tapeActiveSlotCount)
 	}
 	// Loaded END-01 (slot 0) is removed from right rack -> 5 visible slots [1..5]
 	vis := s.rackVisibleSlots()
@@ -47,33 +47,14 @@ func TestTapeDeckEndfieldBaselineAndHoverAccordionRack(t *testing.T) {
 		}
 	}
 
-	// Swap END-01 -> RL-02 (Rhine Lab Access OS)
-	swapAt := t1.Add(300 * time.Millisecond)
-	if _, started := s.requestLoad(1, swapAt, false); !started || s.phase != tapePhaseEjecting || s.ejectingIdx != 0 || s.takingIdx != 1 {
-		t.Fatalf("expected simultaneous eject+rackTake to RL-02, got phase=%d ej=%d take=%d", s.phase, s.ejectingIdx, s.takingIdx)
-	}
-	loadRL := swapAt.Add(tapeEjectDuration)
-	s.step(loadRL, false)
-	if s.phase != tapePhaseLoading || s.returningIdx != 0 || s.pendingIdx != 1 {
-		t.Fatalf("expected Loading RL-02 + Returning END-01, got phase=%d ret=%d pend=%d", s.phase, s.returningIdx, s.pendingIdx)
-	}
-	lockRL := loadRL.Add(tapeLoadDuration)
-	if id, locked := s.step(lockRL, false); !locked || id != themeRhineLab || s.loadedIdx != 1 {
-		t.Fatalf("expected RL-02 lock with themeRhineLab, got id=%q locked=%v idx=%d", id, locked, s.loadedIdx)
-	}
-	s.step(lockRL.Add(tapeLockBounceDuration), false)
-	if s.phase != tapePhaseIdle {
-		t.Fatalf("expected idle after RL-02 bounce, got %d", s.phase)
-	}
-
-	// Pure Eject RL-02 -> Ejecting -> Returning (all 6 slots back in rack) -> Idle
-	ejAt := lockRL.Add(200 * time.Millisecond)
+	// Only Endfield can be ejected or reloaded.
+	ejAt := t1.Add(300 * time.Millisecond)
 	if !s.requestEject(ejAt, false) || s.phase != tapePhaseEjecting {
 		t.Fatalf("expected ejecting phase, got %d", s.phase)
 	}
 	retAt := ejAt.Add(tapeEjectDuration)
 	s.step(retAt, false)
-	if s.phase != tapePhaseReturning || s.returningIdx != 1 || len(s.rackVisibleSlots()) != 6 {
+	if s.phase != tapePhaseReturning || s.returningIdx != 0 || len(s.rackVisibleSlots()) != 6 {
 		t.Fatalf("expected returning phase with 6 slots, got phase=%d ret=%d len=%d", s.phase, s.returningIdx, len(s.rackVisibleSlots()))
 	}
 	doneAt := retAt.Add(tapeReturnDuration)
@@ -173,11 +154,11 @@ func TestTapeDeckInteractiveFlanksAndSideFlip(t *testing.T) {
 		t.Fatalf("expected wrap back to playModeSeq, got %d", m)
 	}
 
-	// Switching to a new theme cassette resets to that theme's default track (index 0) & pos 0
+	// Direct changes to reserved slots must preserve the active track and position.
 	s.selectTrack(2)
 	s.pausedPosMs = 45000
 	s.switchLoadedThemeReset(1)
-	if s.loadedIdx != 1 || s.currentTrackIndex() != 0 || s.pausedPosMs != 0 || s.currentTrack().ID != "make_a_little_room" {
-		t.Fatalf("theme switch did not reset cleanly to new theme default track: idx=%d ti=%d pos=%d tr=%s", s.loadedIdx, s.currentTrackIndex(), s.pausedPosMs, s.currentTrack().ID)
+	if s.loadedIdx != 0 || s.currentTrackIndex() != 2 || s.pausedPosMs != 45000 || s.currentTrack().ID != "protocolized_resonance" {
+		t.Fatalf("reserved slot modified current media: idx=%d ti=%d pos=%d tr=%s", s.loadedIdx, s.currentTrackIndex(), s.pausedPosMs, s.currentTrack().ID)
 	}
 }

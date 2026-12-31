@@ -53,8 +53,6 @@ func (a *application) paintRoute(m pickerMotion, now time.Time, detail float64) 
 	d.text(status, box{mid - 83, 351, 166, 22}, 13, 600, false, tone(muted), dtCenter)
 }
 
-func clamp01(v float64) float64 { return min(1, max(0, v)) }
-
 func (a *application) paintConversion(m pickerMotion, now time.Time) {
 	c, d := &a.convert, a.draw
 	d.text(a.ui("原文", "From"), box{501, 83, 60, 28}, 14, 650, false, ink, dtLeft)

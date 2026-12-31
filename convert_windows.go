@@ -29,6 +29,7 @@ type conversionReply struct {
 	err    error
 }
 type converterState struct {
+	bounds                                          [2]box
 	queuedCopy                                      bool
 	offsets                                         [2]int
 	input, output, prevInput, richDLL               uintptr
@@ -66,7 +67,7 @@ func (a *application) railCount() int {
 	return len(categories)
 }
 func (a *application) fieldFocus() uintptr {
-	if a.settings || a.deckMode {
+	if a.settings || a.deckMode || a.memoMode && !a.memoEditorActive() {
 		return a.panel
 	}
 	if a.converting {
@@ -101,6 +102,7 @@ func (a *application) createEditors() bool {
 		c.input, c.output = 0, 0
 		return false
 	}
+	c.bounds = [2]box{}
 	c.prevInput = call(setWindowLong, c.input, signed(-4), inputCallback)
 	call(sendMessage, c.input, emLimitText, maxInput, 0)
 	if c.rich {
@@ -214,9 +216,14 @@ func (a *application) placeEditors(offsets [2]int) {
 		px, py := a.panelTilt.project(x, y)
 		// Keep the text layout fixed during motion. Moving a native editor by
 		// integer pixels avoids both line reflow and repeated font scaling.
-		left := a.draw.px(b.x) + int(math.Round((px-x)*a.panelScale))
-		top := a.draw.px(b.y) + int(math.Round((py-y)*a.panelScale))
-		call(setWindowPos, handle, 0, signed(left), signed(top), uintptr(a.draw.px(b.w)), uintptr(a.draw.px(b.h)), swpNoZOrder|swpNoActivate|swpNoCopyBits)
+		ox, oy := a.workOffset()
+		left := ox + a.draw.px(b.x) + int(math.Round((px-x)*a.panelScale))
+		top := oy + a.draw.px(b.y) + int(math.Round((py-y)*a.panelScale))
+		b = box{left, top, a.draw.px(b.w), a.draw.px(b.h)}
+		if c.bounds[i] != b {
+			c.bounds[i] = b
+			call(setWindowPos, handle, 0, signed(left), signed(top), uintptr(b.w), uintptr(b.h), swpNoZOrder|swpNoActivate|swpNoCopyBits)
+		}
 	}
 }
 func (a *application) showFields() {
@@ -495,19 +502,33 @@ func (a *application) panelShortcut(msg message) bool {
 		return false
 	}
 	key := msg.WParam
+	if a.inWork() && key == 0x7a {
+		if msg.LParam&(1<<30) == 0 {
+			a.surfaceCmd("fit")
+		}
+		return true
+	}
 	mods := shortcutModifiers(keyboardActive)
 	repeat := msg.LParam&(1<<30) != 0
-	if action := a.matchPanelAction(uint16(key), mods); action != "" {
+	action := a.matchPanelAction(uint16(key), mods)
+	if action == "" && a.inWork() && key == vkTab && mods == modControl {
+		action = hotkeySwitchMode
+	}
+	if action != "" {
 		switch action {
 		case hotkeySwitchMode:
+			if a.workBusy() {
+				a.blockedWork()
+				return true
+			}
 			if !repeat {
 				now := time.Now()
 				order := a.prefs.navOrder()
 				cur := a.activeNavModuleID()
 				next := order[0]
-				for i := 0; i < 3; i++ {
+				for i := range order {
 					if order[i] == cur {
-						next = order[(i+1)%3]
+						next = order[(i+1)%len(order)]
 						break
 					}
 				}
@@ -515,6 +536,10 @@ func (a *application) panelShortcut(msg message) bool {
 			}
 			return true
 		case hotkeySettings:
+			if a.workBusy() {
+				a.blockedWork()
+				return true
+			}
 			if !repeat {
 				a.changeSettings(!a.settings)
 			}
@@ -526,7 +551,7 @@ func (a *application) panelShortcut(msg message) bool {
 			if !repeat {
 				if a.converting {
 					a.copyResult()
-				} else if a.selected >= 0 {
+				} else if !a.deckMode && !a.memoMode && a.selected >= 0 {
 					a.choose(a.results[a.selected], true)
 				}
 			}

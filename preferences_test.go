@@ -185,7 +185,6 @@ func TestLaunchSectionPreferenceAndMemory(t *testing.T) {
 	}
 }
 
-
 func TestEndfieldBaselineAndNavOrderPersistence(t *testing.T) {
 	temp := t.TempDir()
 	if runtime.GOOS == "windows" {
@@ -210,8 +209,8 @@ func TestEndfieldBaselineAndNavOrderPersistence(t *testing.T) {
 	p.save()
 
 	reopened := loadPreferences(false)
-	if reopened.Theme != themeRhineLab {
-		t.Fatalf("expected persisted Rhine Lab theme %q, got %q", themeRhineLab, reopened.Theme)
+	if reopened.Theme != themeEndfield {
+		t.Fatalf("expected Endfield fallback %q, got %q", themeEndfield, reopened.Theme)
 	}
 	if reopened.initialSection() != launchDeck {
 		t.Fatalf("expected initialSection=%q, got %q", launchDeck, reopened.initialSection())

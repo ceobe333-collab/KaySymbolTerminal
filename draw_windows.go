@@ -15,19 +15,6 @@ import (
 	"unsafe"
 )
 
-type color uintptr
-
-func rgb(r, g, b uint8) color { return color(uint32(r) | uint32(g)<<8 | uint32(b)<<16) }
-
-// toGrayscale converts an RGB color to neutral monochrome luminance (BT.709).
-func toGrayscale(c color) color {
-	r := float64(c & 255)
-	g := float64((c >> 8) & 255)
-	b := float64((c >> 16) & 255)
-	l := uint8(math.Round(0.2126*r + 0.7152*g + 0.0722*b))
-	return rgb(l, l, l)
-}
-
 func buildGrayscaleCopy(src *dib) *dib {
 	if src == nil {
 		return nil
@@ -187,9 +174,9 @@ type drawing struct {
 	displayFamily      string
 	rhineLatinFamily   string
 	rhineDisplayFamily string
-	queueText     bool
-	textRuns  []panelLabel
-	clips     []box
+	queueText          bool
+	textRuns           []panelLabel
+	clips              []box
 }
 
 // loadOptionalUserFonts privately registers any .ttf/.otf font files placed
@@ -222,15 +209,6 @@ func loadOptionalUserFonts() {
 			}
 		}
 	}
-}
-
-func isASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 0x80 {
-			return false
-		}
-	}
-	return true
 }
 
 func newDrawing() *drawing {
@@ -705,7 +683,9 @@ func (d *drawing) iconSize(name string, x, y, size int, fill color) {
 		}
 		d.oval(box{x + unit(xo), y + unit(yo), unit(w), unit(h)}, fill, true)
 	}
-	ptf := func(u, v float64) pointF { return pointF{float64(x) + u*float64(size)/16.0, float64(y) + v*float64(size)/16.0} }
+	ptf := func(u, v float64) pointF {
+		return pointF{float64(x) + u*float64(size)/16.0, float64(y) + v*float64(size)/16.0}
+	}
 	poly := func(coords ...float64) {
 		pts := make([]pointF, 0, len(coords)/2)
 		for i := 0; i+1 < len(coords); i += 2 {

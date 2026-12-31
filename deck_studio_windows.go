@@ -14,6 +14,7 @@ import (
 // Theme-Adaptive In-Memory Synth Preview Audio (Zero-Dependency PlaySoundW)
 //   - Endfield (END-01): Industrial FM / Detuned Saw / Wavefolder / Metal Perc
 //   - Rhine Lab (RL-02): Vintage Rhodes EP / Juno BBD Chorus / Tape Wow-Flutter / CR-78
+//
 // Plays completely independently alongside MCI tape playback!
 // ==============================================================================
 var lastSynthWav []byte
@@ -229,7 +230,7 @@ func playSynthPreviewTone(themeID string, voice, semi int, knobs [synthKnobCount
 func (a *application) openLocalTapesDir() {
 	dir := ""
 	if cfg, err := os.UserConfigDir(); err == nil {
-		dir = filepath.Join(cfg, "KayDeckTerminal", "tapes")
+		dir = filepath.Join(cfg, previewDir, "tapes")
 		_ = os.MkdirAll(dir, 0700)
 	}
 	if dir != "" {
@@ -600,17 +601,7 @@ func (a *application) deckStudioClick(x, y int) bool {
 	switch a.tape.stage {
 	case deckStageTape:
 		if slot := a.tape.rackHitSlot(x, y, now, a.prefs.ReduceMotion); slot >= 0 {
-			if slot < tapeActiveSlotCount {
-				a.tape.rackNoteZH, a.tape.rackNoteEN = "", ""
-				a.requestTapeLoad(slot, now)
-			} else {
-				rt := rackThemeForSlot(slot)
-				a.tape.rackNoteZH = fmt.Sprintf("「%s」主题磁带造型已就绪，将于后续版本实装", rt.titleZH)
-				a.tape.rackNoteEN = fmt.Sprintf("«%s» theme cassette styled — coming in a future update", rt.titleEN)
-				a.tape.rackNoteAt = now
-				playTapeSFX(tapeSFXClick)
-				a.redraw()
-			}
+			a.requestTapeLoad(slot, now)
 			return true
 		}
 		switch {
@@ -650,6 +641,7 @@ func (a *application) deckStudioClick(x, y int) bool {
 				a.requestTapeLoad(a.tape.loadedIdx, now)
 			} else if a.tape.requestEject(now, a.prefs.ReduceMotion) {
 				a.tape.recording = false
+				a.tape.playing = false
 				playTapeSFX(tapeSFXEject)
 				a.stopTapeAudio()
 				a.updateLyricOverlay(now)
@@ -753,7 +745,7 @@ func (a *application) deckStudioClick(x, y int) bool {
 			item := a.synth.addSideBRecording()
 			a.tape.sideB = true
 			playTapeSFX(tapeSFXLock)
-			a.status = fmt.Sprintf(a.ui("已保存至「03 节拍与曲库 · SIDE B」：%s（支持试听与导出 MP3）", "Saved to Stage 03 SIDE B: %s (preview & MP3 export ready)"), item.Title)
+			a.status = fmt.Sprintf(a.ui("已保存至「03 节拍与曲库 · SIDE B」：%s（支持试听与导出）", "Saved to Stage 03 SIDE B: %s (preview & export ready)"), item.Title)
 			a.redraw()
 			return true
 		case synthClearRecBtn.inside(x, y):
@@ -779,7 +771,7 @@ func (a *application) deckStudioClick(x, y int) bool {
 					a.status = a.ui("已恢复莱茵默认调式 (F Lydian · 98 BPM)", "Restored Rhine Lab default scale (F Lydian · 98 BPM)")
 				}
 			} else {
-				a.status = a.ui("切换至「02 莱茵生命」磁带可启用 Make a Little Room 伴奏同步", "Load 02 Rhine Lab tape to unlock Make a Little Room Jam Sync")
+				a.status = a.ui("此同步功能在当前版本未开放", "Sync unavailable in this build")
 			}
 			a.redraw()
 			return true
@@ -885,6 +877,7 @@ func (a *application) deckStudioClick(x, y int) bool {
 				}
 				if tr.isCustom() && deckTrackMoveUpBtn(row).inside(x, y) {
 					if a.tape.customLib.moveUp(cart.ThemeID, tr.CustomID) {
+						a.tape.relocatePlaying(tracks[curTI].ID)
 						playTapeSFX(tapeSFXClick)
 						a.redraw()
 					}
@@ -896,7 +889,8 @@ func (a *application) deckStudioClick(x, y int) bool {
 						a.tape.playing = false
 					}
 					a.tape.customLib.remove(cart.ThemeID, tr.CustomID)
-					a.tape.currentTrackIndex()
+					a.tape.relocatePlaying(tracks[curTI].ID)
+					a.findPlayable()
 					a.tape.trackScroll = clamp(a.tape.trackScroll, 0, max(0, len(a.tape.tracksForCart(a.tape.loadedIdx))-4))
 					playTapeSFX(tapeSFXClick)
 					a.updateLyricOverlay(now)
@@ -958,7 +952,7 @@ func (a *application) deckStudioClick(x, y int) bool {
 					a.synth.patterns[a.synth.seqPat] = lp.Grid
 				}
 				a.playSideBLoopPreview(lp)
-				a.status = fmt.Sprintf(a.ui("正在试听刻录：%s · 点击右侧 [MP3] 可导出音频文件", "Previewing: %s · click [MP3] to export"), lp.Title)
+				a.status = fmt.Sprintf(a.ui("正在试听刻录：%s · 点击右侧「导出」保存文件", "Previewing: %s · click OUT to export"), lp.Title)
 				a.redraw()
 				return true
 			}
@@ -1281,6 +1275,10 @@ func (a *application) paintStage1TapeUnit(now time.Time) {
 	d.aaFillCircle(float64(oled.x+14), float64(oled.y+14), 3.2, ledCol, 0.98)
 	sideTag := "A"
 	titleStr := tr.Title
+	empty := !s.sideB && len(s.tracksForCart(s.loadedIdx)) == 0
+	if empty {
+		titleStr = a.ui("导入本地音频", "Import local audio")
+	}
 	if s.sideB {
 		sideTag = "B"
 		if len(a.synth.sideBTracks) > 0 {
@@ -1326,6 +1324,8 @@ func (a *application) paintStage1TapeUnit(now time.Time) {
 	rightInfo := fmt.Sprintf("%s %02d:%02d/%02d:%02d", stWord, posSec/60, posSec%60, lenSec/60, lenSec%60)
 	if s.ejected {
 		rightInfo = "NO TAPE"
+	} else if empty {
+		rightInfo = "EMPTY    --:--"
 	} else if s.draggingGain || (!s.gainChangedAt.IsZero() && now.Sub(s.gainChangedAt) < 1600*time.Millisecond) {
 		if !s.audioEnabled() {
 			rightInfo = "VOL MUTE"
@@ -1374,7 +1374,7 @@ func (a *application) paintStage1TapeUnit(now time.Time) {
 		d.aaFillCircle(cx, cy, 4.8, bayBg, 0.95)
 	}
 	if s.ejected && s.phase == tapePhaseIdle {
-		d.text(a.ui("磁带舱空置 · 点击此处或从右侧档案架选择主题磁带装入", "BAY EMPTY · CLICK HERE OR SELECT A THEME IN RACK"),
+		d.text(a.ui("磁带舱空置 · 点击此处重新装入终末地磁带", "BAY EMPTY · CLICK TO RELOAD END-01"),
 			box{bay.x + 16, bay.y + bay.h - 32, bay.w - 32, 20}, 11, 600, false, muted, dtCenter)
 	}
 
@@ -1460,6 +1460,9 @@ func (a *application) paintStage1TapeUnit(now time.Time) {
 	ti := s.currentTrackIndex()
 	numTop := fmt.Sprintf("%02d/%02d", ti+1, max(1, len(tracks)))
 	numSub := a.ui("歌单", "LIST")
+	if empty {
+		numTop = "00/00"
+	}
 	if s.sideB {
 		numTop = fmt.Sprintf("B·%02d", len(a.synth.sideBTracks))
 		numSub = a.ui("刻录", "REC")
@@ -1737,125 +1740,28 @@ func (a *application) paintStage1DeckFlanks(leftB, rightB box, now time.Time) {
 }
 
 func (a *application) paintStage1HoverArchiveRack(now time.Time) {
-	d := a.draw
-	s := &a.tape
-	reduced := a.prefs.ReduceMotion
-	rack := tapeRackBox
-	innerClip := tapeRackInnerBox
-
-	if dayMode {
-		d.fill(box{rack.x + 2, rack.y + rack.h, rack.w - 2, 3}, rgb(214, 213, 207))
-		d.border(rack, rgb(244, 243, 238), rgb(134, 138, 142))
-		d.segment(rack.x+1, rack.y+1, rack.x+rack.w-2, rack.y+1, faceplate)
-	} else {
-		d.border(rack, rgb(24, 27, 32), rgb(64, 72, 82))
-		d.segment(rack.x+1, rack.y+1, rack.x+rack.w-2, rack.y+1, rgb(48, 54, 62))
-	}
-
-	slots, boxes := s.rackLayoutBoxes(now, reduced)
-	headTxt := fmt.Sprintf(a.ui("磁带档案架  //  %d 盘  ·  悬停换带", "ARCHIVE RACK  //  %d  ·  HOVER"), len(slots))
-	d.text(headTxt, box{rack.x + 12, rack.y + 6, rack.w - 24, 20}, 10, 700, true, muted, dtLeft)
-	d.segment(rack.x+10, rack.y+28, rack.x+rack.w-10, rack.y+28, quietLine)
-
-	rackClip := d.pushClip(innerClip)
-	defer d.popClip(rackClip)
-
-	railCol := tint(field, line, .65)
-	d.fill(box{rack.x + 10, innerClip.y + 4, 3, innerClip.h - 8}, railCol)
-	d.fill(box{rack.x + rack.w - 13, innerClip.y + 4, 3, innerClip.h - 8}, railCol)
-
-	rackSlideOffset := func(slot int, b box) (int, bool) {
-		if reduced {
-			return 0, false
-		}
-		travel := float64(b.y - innerClip.y + b.h + 10)
-		switch s.phase {
-		case tapePhaseRackTake:
-			if slot == s.takingIdx {
-				p := uiEase(uiProgress(now, s.phaseAt, 0, tapeRackTakeDuration))
-				return -int(math.Round(p * travel)), true
-			}
-		case tapePhaseEjecting:
-			if slot == s.takingIdx {
-				p := uiEase(uiProgress(now, s.phaseAt, 0, tapeEjectDuration))
-				return -int(math.Round(p * travel)), true
-			}
-		case tapePhaseLoading:
-			if slot == s.returningIdx {
-				p := uiEase(uiProgress(now, s.phaseAt, 0, tapeLoadDuration))
-				return -int(math.Round((1.0 - p) * travel)), true
-			}
-		case tapePhaseReturning:
-			if slot == s.returningIdx {
-				p := uiEase(uiProgress(now, s.phaseAt, 0, tapeReturnDuration))
-				return -int(math.Round((1.0 - p) * travel)), true
-			}
-		}
-		return 0, false
-	}
-
-	for i, slot := range slots {
+	d, s := a.draw, &a.tape
+	d.border(tapeRackBox, sidebar, line)
+	d.text(a.ui("主题磁带    /    01", "THEME TAPE    /    01"), box{604, 135, 258, 20}, 12, 700, false, ink, dtLeft)
+	slots, boxes := s.rackLayoutBoxes(now, a.prefs.ReduceMotion)
+	for i, k := range slots {
 		b := boxes[i]
-		if _, moving := rackSlideOffset(slot, b); moving {
-			d.border(b, field, quietLine)
-			continue
-		}
-		if s.rackPullLevel(slot, now, reduced) <= 0.02 {
-			a.paintRackTopEdgeSpine(b, slot, 0)
-		}
-	}
-
-	for i, slot := range slots {
-		b := boxes[i]
-		if _, moving := rackSlideOffset(slot, b); moving {
-			continue
-		}
-		pull := s.rackPullLevel(slot, now, reduced)
-		if pull > 0.02 {
-			a.paintRackPulledCassette(b, slot, pull)
-		}
-	}
-
-	for i, slot := range slots {
-		b := boxes[i]
-		dy, moving := rackSlideOffset(slot, b)
-		if !moving {
-			continue
-		}
-		mb := box{b.x, b.y + dy, b.w, b.h}
-		if mb.y+mb.h <= innerClip.y {
-			continue
-		}
-		if (s.phase == tapePhaseEjecting || s.phase == tapePhaseRackTake) && slot == s.takingIdx && s.takingPull > 0.34 {
-			a.paintRackPulledCassette(mb, slot, s.takingPull)
+		if slotEnabled(k) {
+			d.keyFace(b, tileOver, amber)
+			d.text("01    END-01", box{b.x + 12, b.y, b.w - 24, b.h}, 14, 700, true, amber, dtLeft)
+			d.text(a.ui("装入", "Load"), box{b.x + 12, b.y, b.w - 24, b.h}, 14, 600, false, ink, dtRight)
 		} else {
-			d.maskTextRuns(mb)
-			a.paintRackTopEdgeSpine(mb, slot, 1.0)
+			d.border(b, field, quietLine)
+			label := fmt.Sprintf("%02d", k+1)
+			if k == 1 {
+				label += a.ui("    莱茵生命", "    Rhine Lab")
+			}
+			d.text(label, box{b.x + 12, b.y, b.w - 24, b.h}, 14, 500, false, muted, dtLeft)
+			d.text(a.ui("预留", "Reserved"), box{b.x + 12, b.y, b.w - 24, b.h}, 13, 500, false, dim, dtRight)
 		}
 	}
 }
 
-func (a *application) paintRackPulledCassette(card box, slot int, pull float64) {
-	d := a.draw
-	const mid = 0.34
-	if pull <= mid {
-		a.paintRackTopEdgeSpine(card, slot, clamp01(pull/mid))
-		return
-	}
-	u := clamp01((pull - mid) / (1.0 - mid))
-	e := uiEase(u)
-	d.maskTextRuns(card)
-	d.fill(box{card.x + 2, card.y + 3, card.w, card.h}, tint(base, matteDark, 0.55*e))
-	clip := d.pushClip(card)
-	defer d.popClip(clip)
-	a.paintRackProtectiveCasePoster(card, slot)
-}
-
-// ==============================================================================
-// STAGE 02: Spacious Teenage Engineering OP-1 / OP-XY / OP-1 Field Instrument
-//   - Endfield: Matte Dark Steel OP-XY (Amber / Ice Cyan / Titanium / Warning Orange)
-//   - Rhine Lab: Warm Anodized Alabaster OP-1 Field (Cobalt / Ochre / Cool Grey / Surgical Orange)
-// ==============================================================================
 func synthEncoderColors() [4]color {
 	if dayMode {
 		// Authentic OP-1 Field × Rhine Lab Dieter Rams 4-color encoders
@@ -2856,7 +2762,7 @@ func (a *application) paintStage3BeatAndTracks(now time.Time) {
 				}
 			}
 			d.border(expB, expBg, expStroke)
-			d.text("MP3", expB, 9, 800, true, expFg, dtCenter)
+			d.text(a.ui("导出", "OUT"), expB, 9, 800, true, expFg, dtCenter)
 
 			delB := sideBDeleteBtn(row)
 			delHov := delB.inside(a.hoverX, a.hoverY)
@@ -3101,7 +3007,10 @@ func (a *application) navDrawerClick(x, y int) bool {
 		for i, tool := range slotSecondaryTools {
 			tb := navDrawerSlotToolBox(drawer, len(primaries), i)
 			if tb.inside(x, y) {
-				if tool.ID == slotToolConvert {
+				if tool.ID == slotToolFocus {
+					a.setNavDrawer(navDrawerClosed, -1, now)
+					a.deskAction("chrono")
+				} else if tool.ID == slotToolConvert {
 					a.triggerClickFlash(tb, now)
 					a.setNavDrawer(navDrawerClosed, -1, now)
 					a.beginPanelTransition(box{1, 74, panelWidth - 2, 441}, 1, now)

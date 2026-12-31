@@ -18,6 +18,10 @@ const (
 )
 
 type preferences struct {
+	FitWorkArea     bool                `json:"fit_work_area,omitempty"`
+	BuddyMode       int                 `json:"buddy_mode,omitempty"`
+	BarLeft         bool                `json:"bar_left,omitempty"`
+	FixedLyrics     bool                `json:"fixed_lyrics,omitempty"`
 	RegionTerms     bool                `json:"regional_terms"`
 	Light           bool                `json:"light_theme,omitempty"`
 	Highlight       bool                `json:"highlight_conversions"`
@@ -47,7 +51,7 @@ type preferences struct {
 
 func preferencePath() string {
 	if path, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(path, "KaySymbolTerminal", "preferences.json")
+		return filepath.Join(path, previewDir, "preferences.json")
 	}
 	return ""
 }
@@ -55,7 +59,7 @@ func preferencePath() string {
 func loadPreferences(reduceMotion bool) preferences {
 	defaults := preferences{
 		RegionTerms: true, Highlight: true, Source: mainland, Target: common,
-		Topmost: true, FullscreenYield: true, FollowCursor: true, ReduceMotion: reduceMotion,
+		Topmost: false, FullscreenYield: true, FollowCursor: true, ReduceMotion: reduceMotion,
 		Language: "zh", Theme: themeEndfield, NavOrder: defaultNavOrder(), LaunchSection: launchLast, LastSection: launchSymbol, AlertChannel: alertChannelToast, HotkeySchema: currentHotkeySchema, Shortcut: defaultShortcut, Hotkeys: defaultHotkeys(),
 	}
 	data, err := os.ReadFile(preferencePath())
@@ -67,13 +71,14 @@ func loadPreferences(reduceMotion bool) preferences {
 	if json.Unmarshal(data, &result) != nil {
 		return defaults
 	}
+	if result.BuddyMode < 0 || result.BuddyMode > 2 {
+		result.BuddyMode = 0
+	}
 	result.Light = false // P0 retains only the default Endfield theme.
 	if result.Language != "en" {
 		result.Language = "zh"
 	}
-	if result.Theme != themeRhineLab {
-		result.Theme = themeEndfield
-	}
+	result.Theme = resolvedTheme(result.Theme)
 	result.NavOrder = normalizeNavOrder(result.NavOrder)
 	if result.LaunchSection != launchSymbol && result.LaunchSection != launchMemo && result.LaunchSection != launchDeck {
 		result.LaunchSection = launchLast
@@ -210,23 +215,12 @@ func (p *preferences) resetAllHotkeys() {
 }
 
 func (p *preferences) save() {
+	p.Theme = resolvedTheme(p.Theme)
 	path := preferencePath()
-	if path == "" || os.MkdirAll(filepath.Dir(path), 0700) != nil {
-		return
-	}
-	file, err := os.CreateTemp(filepath.Dir(path), "preferences-*.tmp")
-	if err != nil {
-		return
-	}
-	defer os.Remove(file.Name())
 	if p.Hotkeys != nil {
 		p.Hotkeys[hotkeyToggle] = p.Shortcut
 	}
-	err = json.NewEncoder(file).Encode(p)
-	closeErr := file.Close()
-	if err == nil && closeErr == nil {
-		_ = os.Rename(file.Name(), path)
-	}
+	saveDocument(path, p)
 }
 
 func (p *preferences) remember(glyphs ...string) {

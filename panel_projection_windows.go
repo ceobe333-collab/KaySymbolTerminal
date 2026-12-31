@@ -205,7 +205,7 @@ func (d *drawing) prepareArtwork(w, h int) {
 	d.flat = make([]uint32, w*h)
 	// Bound the staging DIB on large/very high DPI displays. Such displays
 	// already render the artwork with more than 2 device pixels per UI unit.
-	if w*h <= 2550000 {
+	if w*h <= 760000 {
 		d.large = newDIB(w*2, h*2)
 	}
 	for k, handle := range d.pens {
@@ -229,7 +229,7 @@ func (a *application) sceneMoving(now time.Time) bool {
 	if a.tapeDeckAnimating(now) {
 		return true
 	}
-	if a.memos.animating(now, a.prefs.ReduceMotion) {
+	if a.memoMode && !a.settings && !a.prefs.ReduceMotion && a.memos.animating(now, false) {
 		return true
 	}
 	if a.converting && now.Sub(a.convert.copied) < tileFlashDuration {
@@ -247,6 +247,9 @@ func (a *application) sceneMoving(now time.Time) bool {
 
 func (a *application) hoverID(now time.Time) int {
 	x, y := a.hoverX, a.hoverY
+	if a.inWork() && workBack.inside(x, y) {
+		return 991
+	}
 	if x < 0 || y < 0 {
 		return -1
 	}
@@ -348,16 +351,14 @@ func (a *application) hoverID(now time.Time) int {
 func (a *application) compositePanel(now time.Time, surface uintptr) {
 	d := a.draw
 	if d.buffer == nil {
-		d.dc = surface
-		d.queueText = false
-		a.drawPanel(now)
+		a.desk.flash(now, a.ui("绘制内存不足，请减小显示尺寸", "Insufficient display memory"))
 		return
 	}
 	moving := a.sceneMoving(now)
 	token := a.hoverID(now)
 	pressed := keyHeld(vkLButton) && a.pickerHover
 	m := a.pickerMotion
-	ambientDue := !a.prefs.ReduceMotion && !a.settings && !a.standby && now.Sub(a.lastAmbient) >= 48*time.Millisecond
+	ambientDue := a.ambientDue(now)
 	changed := d.dirty || moving || ambientDue || d.wasMoving || d.hotID != token || d.pressing != pressed || d.hotTile != m.hoveredTile || d.focus != call(getFocus)
 	d.wasMoving = moving
 	// Flush pending GDI reads of the previous BitBlt before workers touch memory.
@@ -398,5 +399,6 @@ func (a *application) compositePanel(now time.Time, surface uintptr) {
 		call(gdiFlush)
 		a.compositePanelTransition(now)
 	}
-	call(bitBlt, surface, 0, 0, uintptr(d.buffer.width), uintptr(d.buffer.height), d.buffer.dc, 0, 0, srccopy)
+	ox, oy := a.workOffset()
+	call(bitBlt, surface, signed(ox), signed(oy), uintptr(d.buffer.width), uintptr(d.buffer.height), d.buffer.dc, 0, 0, srccopy)
 }

@@ -6,19 +6,19 @@ import (
 )
 
 const (
-	openDuration       = 455 * time.Millisecond
-	pageDuration       = 270 * time.Millisecond
-	categoryDuration   = 195 * time.Millisecond
-	categoryScrollTime = 230 * time.Millisecond
-	inspectDuration    = 175 * time.Millisecond
-	linkDuration       = 235 * time.Millisecond
-	pointerDuration    = 155 * time.Millisecond
-	tileHoverDuration  = 130 * time.Millisecond
+	openDuration         = 455 * time.Millisecond
+	pageDuration         = 270 * time.Millisecond
+	categoryDuration     = 195 * time.Millisecond
+	categoryScrollTime   = 230 * time.Millisecond
+	inspectDuration      = 175 * time.Millisecond
+	linkDuration         = 235 * time.Millisecond
+	pointerDuration      = 155 * time.Millisecond
+	tileHoverDuration    = 130 * time.Millisecond
 	tileFlashDuration    = 360 * time.Millisecond
 	headerExpandDuration = 160 * time.Millisecond
 	dialSwitchDuration   = 260 * time.Millisecond
 	modeSlideDuration    = 240 * time.Millisecond
-	tileLiftHeight     = 4
+	tileLiftHeight       = 4
 )
 
 type panelTween struct {
@@ -256,7 +256,7 @@ func uiEase(t float64) float64 {
 	if t >= 1 {
 		return 1
 	}
-	bias, tail := activeTheme.easeBias, activeTheme.easeTail
+	bias, tail := 0.65, 0.35 // END-01
 	if bias+tail == 0 {
 		bias, tail = 0.65, 0.35
 	}

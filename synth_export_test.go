@@ -68,7 +68,7 @@ func TestSynthSamplerRecordLoopSaveDeleteAndPersistence(t *testing.T) {
 	}
 }
 
-func TestOfflineSynthRenderWAVAndBuiltInMPEG1MP3(t *testing.T) {
+func TestOfflineSynthRenderWAV(t *testing.T) {
 	sy := newSynthState()
 	sy.applyThemeProfile(themeRhineLab)
 	loop := sideBLoop{
@@ -107,17 +107,4 @@ func TestOfflineSynthRenderWAVAndBuiltInMPEG1MP3(t *testing.T) {
 		t.Fatalf("invalid WAV output header/len: len=%d", len(wav))
 	}
 
-	mp3 := encodeMPEG1AudioMP3(left[:44100], right[:44100], 44100, loop.Title, "KayDeck Terminal")
-	if !bytes.HasPrefix(mp3, []byte("ID3")) {
-		t.Fatal("expected ID3v2.3 header prefix on exported MP3")
-	}
-	// Parse syncsafe ID3 size and verify MPEG-1 Layer II frame sync 0xFF 0xFD right after ID3 header!
-	id3Size := int(mp3[6])<<21 | int(mp3[7])<<14 | int(mp3[8])<<7 | int(mp3[9])
-	frameOff := 10 + id3Size
-	if frameOff+4 >= len(mp3) || mp3[frameOff] != 0xFF || mp3[frameOff+1] != 0xFD {
-		t.Fatalf("missing valid MPEG-1 frame sync at offset %d: got %X %X", frameOff, mp3[frameOff], mp3[frameOff+1])
-	}
-	if len(mp3) < 35000 {
-		t.Fatalf("expected ~40KB MPEG-1 320kbps payload for 1s audio, got %d bytes", len(mp3))
-	}
 }

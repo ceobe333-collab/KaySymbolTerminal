@@ -3,11 +3,12 @@ package main
 import (
 	"image"
 	"image/png"
+	"os"
 	"testing"
 )
 
 func TestCompanionSpriteHasTightSilhouette(t *testing.T) {
-	file, err := assets.Open("assets/kay.png")
+	file, err := os.Open("assets/kay.png")
 	if err != nil {
 		t.Fatal(err)
 	}

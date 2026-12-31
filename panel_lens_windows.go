@@ -99,7 +99,11 @@ func (a *application) paintInspector(m pickerMotion, now time.Time) {
 			copyLabel = a.ui("复制待发", "Copy batch")
 		}
 		a.panelButton(copyKey, "copy", copyLabel, a.selected >= 0 || len(a.recovery) != 0, len(a.recovery) != 0)
-		a.panelButton(insertKey, "enter", a.ui("插入", "Insert"), a.selected >= 0, a.selected >= 0)
+		action := a.ui("插入", "Insert")
+		if a.copyMode() {
+			action = a.ui("复制并收起", "Copy & hide")
+		}
+		a.panelButton(insertKey, "enter", action, a.selected >= 0, a.selected >= 0)
 	}
 }
 
@@ -325,7 +329,10 @@ func (d *drawing) paintOpticAnimated(o optic, f projectionMotion, now time.Time,
 		p0, p1 := o.atF(sweep, 0.16), o.atF(sweep, 0.89)
 		d.aaSegment(p0.x, p0.y, p1.x, p1.y, 1.0, gc(tint(opticGlass, aqua, 0.24*s)), 0.72)
 		d.aaEllipseArc(float64(o.x), float64(o.y), float64(o.rx)*0.89, float64(o.ry)*0.89, sweep-16, sweep, 1.1, gc(tint(opticGlass, aqua, 0.28*s)), 0.65)
-		blips := [2]struct{ period, phase, rBase, angBase, drift float64; cross bool }{
+		blips := [2]struct {
+			period, phase, rBase, angBase, drift float64
+			cross                                bool
+		}{
 			{5.8, 0.0, 0.54, -40, 30, false},
 			{7.9, 2.7, 0.71, 122, -26, true},
 		}
@@ -354,50 +361,8 @@ func buildProjectionSurface(extent float64) *dib {
 	if surface == nil {
 		return nil
 	}
-	for y := range size {
-		v := ((float64(y)+.5)*2/size - 1) * extent
-		for x := range size {
-			u := ((float64(x)+.5)*2/size - 1) * extent
-			r := math.Hypot(u, v)
-			if r >= extent {
-				continue
-			}
-
-			light := max(0, 1-1.6*(u+.38)*(u+.38)-1.7*(v+.47)*(v+.47))
-			glint := max(0, .83-.85*(u-.25)*(u-.25)-1.45*(v+.83)*(v+.83))
-			speck := float64((x*127^y*197^(x*y)>>4)&7) * .5
-			edge := 1 - ramp(r, extent-.044, .044)
-			if r >= .938 {
-				rim := ramp(r, .94, .064)
-				shine := 0.0
-				if r > 1.005 {
-					shine = 8 + 19*glint
-				}
-				slope := 1 - ramp(r, 1.043, .049)
-				grey := 8 + (12+25*glint)*rim*slope + shine*slope + speck
-				putGlassPixel(surface, x, y, grey, grey+4, grey+9, 244*edge)
-				continue
-			}
-
-			// Two ridges form an original contour field under the specimen display.
-			ridge := 14*math.Hypot((u+.42)*.88, (v-.23)*1.14) +
-				.45*math.Sin(8*v+3*u) + .32*math.Cos(9*u-4*v)
-			contour := 1 - ramp(math.Abs(ridge-math.Round(ridge)), .037, .09)
-			detail := (contour*8 + speck) * (1 - .54*light)
-			grey := 49 + 11*light + detail - 17*r*r - 19*ramp(r, .86, .077)
-			putGlassPixel(surface, x, y, grey, grey+3, grey+4, 227)
-		}
-	}
+	makeGlass(surface.pixels, size, extent)
 	return surface
-}
-
-func putGlassPixel(surface *dib, x, y int, r, g, b, alpha float64) {
-	i := (y*surface.width + x) * 4
-	a := alpha / 255
-	surface.pixels[i] = uint8(b * a)
-	surface.pixels[i+1] = uint8(g * a)
-	surface.pixels[i+2] = uint8(r * a)
-	surface.pixels[i+3] = uint8(alpha)
 }
 
 func (d *drawing) paintProbePlate(x, y int, strength float64, pale bool) {
@@ -523,4 +488,7 @@ func buildPlate(contrast bool) *dib {
 		}
 	}
 	return b
+}
+func putGlassPixel(surface *dib, x, y int, r, g, b, alpha float64) {
+	writeGlassPixel(surface.pixels, surface.width, x, y, r, g, b, alpha)
 }

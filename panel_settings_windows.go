@@ -16,12 +16,12 @@ func (a *application) paintSettings(now time.Time) {
 	}
 	switch a.settingsPage {
 	case basicPage:
-		small(126, "呼出方式", "Open panel")
-		a.modeCard(clickMode, a.ui("点击", "Click"), a.ui("单击小刻打开面板", "Click Kay to open the panel"), !a.prefs.OpenOnHover)
-		a.modeCard(hoverMode, a.ui("悬停", "Hover"), a.ui("移入预览，点击后输入", "Hover to preview, click to type"), a.prefs.OpenOnHover)
+		small(126, "桌面显示范围", "Desktop area")
+		a.modeCard(clickMode, a.ui("全屏", "Full screen"), a.ui("覆盖整个显示器", "Use the entire display"), !a.desk.shell.windowed)
+		a.modeCard(hoverMode, a.ui("保留任务栏", "Taskbar"), a.ui("为 Windows 任务栏留出空间", "Keep the taskbar visible"), a.desk.shell.windowed)
 		small(218, "桌面行为", "Desktop behavior")
-		a.switchRow(topmostKey, a.ui("保持置顶", "Always on top"), a.ui("小刻和面板保持在前台", "Keep Kay and the panel on top"), a.prefs.Topmost)
-		a.switchRow(edgeHideKey, a.ui("自动贴边隐藏", "Hide at screen edges"), a.ui("拖到屏幕两侧，移开鼠标后收起", "Drag to either side to tuck away"), a.prefs.EdgeHide)
+		a.switchRow(topmostKey, a.ui("保持置顶", "Always on top"), a.ui("仅用于快捷输入条和歌词", "Quick input and lyrics only"), a.prefs.Topmost)
+		a.switchRow(edgeHideKey, a.ui("全屏显示歌词", "Lyrics in full screen"), a.ui("在全屏界面下方保留歌词条", "Keep lyrics visible on the desk"), a.prefs.FixedLyrics && !a.prefs.HideBuddyLyrics)
 		a.switchRow(startupOption, a.ui("开机自启", "Start with Windows"), a.ui("登录当前账户时启动", "Launch when you sign in"), a.startupEnabled)
 		a.switchRow(fullscreenKey, a.ui("全屏自动避让", "Yield to fullscreen"), a.ui("全屏游戏或视频时暂停置顶", "Pause topmost over fullscreen"), a.prefs.FullscreenYield)
 		d.keyFace(alertRow, sidebar, line)
@@ -30,7 +30,7 @@ func (a *application) paintSettings(now time.Time) {
 		a.panelButton(alertToastKey, "", a.ui("程序弹窗", "App Toast"), true, a.prefs.AlertChannel != alertChannelSystem)
 		a.panelButton(alertSystemKey, "", a.ui("系统通知", "System"), true, a.prefs.AlertChannel == alertChannelSystem)
 		d.segment(settingsX, footerLineY, panelRightEdge, footerLineY, line)
-		d.text(a.ui("退出后可重新双击程序打开小刻", "Run the app again to bring Kay back"), box{settingsX, footerBtnY, 464, footerBtnH}, 13, 500, false, muted, dtLeft)
+		d.text(a.ui("退出前请保存正在编辑的内容", "Save your work before quitting"), box{settingsX, footerBtnY, 464, footerBtnH}, 13, 500, false, muted, dtLeft)
 		a.panelButton(exitKey, "close", a.ui("退出程序", "Quit"), true, false)
 	case keysPage:
 		a.paintShortcutSettings()
@@ -39,7 +39,7 @@ func (a *application) paintSettings(now time.Time) {
 	case aboutPage:
 		d.keyFace(box{settingsX, 140, 648, 91}, sidebar, line)
 		d.text(a.ui(appName, appNameEN)+"   v"+appVersion, box{258, 147, 570, 37}, 20, 700, false, ink, dtLeft)
-		d.text(a.ui("非官方同人多功能桌宠终端。角色及相关形象归原权利方所有。", "Unofficial fan desktop companion & utility terminal. Characters belong to their original rights holders."), box{258, 186, 610, 27}, 13, 500, false, muted, dtLeft)
+		d.text(a.ui("本地桌面交互工具。相关形象归原权利方所有。", "Offline desktop tools. Artwork belongs to the original rights holders."), box{258, 186, 610, 27}, 13, 500, false, muted, dtLeft)
 		for i, v := range [][3]string{
 			{"Unicode 17 / CLDR 48", "符号与中英文检索数据", "Symbol names and search data"},
 			{"Noto Emoji", "彩色表情图形", "Emoji artwork"},
@@ -195,32 +195,21 @@ func (a *application) paintShortcutSettings() {
 	a.panelButton(hotkeyResetAll, "", a.ui("全部恢复默认", "Reset all"), true, false)
 }
 
-
 func (a *application) paintDisplayPage(now time.Time) {
 	_ = now
 	d := a.draw
 
 	// Row 1: Active Theme Tape Status + Direct Shortcut to Deck Studio
 	cart := a.tape.currentCart()
-	descZH := "在刻录台更换磁带即可实时切换「终末地 / 莱茵生命」全域主题与专属合成器音色"
-	descEN := "Swap cassettes in Deck Studio to switch Endfield / Rhine Lab theme & synth engine"
+	descZH := "当前仅开放终末地。其他主题保留接口。"
+	descEN := "Only Endfield is available in this preview."
 	a.paintPrefCardFrame(displayThemeRow, a.ui("当前主题磁带 · "+cart.NameZH, "Active Tape · "+cart.NameEN), a.ui(descZH, descEN))
 	a.panelButton(displayOpenDeckKey, "deck", a.ui("前往刻录台 →", "Open Deck →"), true, true)
 
-	// Row 2: Top Bar Module Order (First 3 Pinned | 4th+ in Expand Drawer)
+	// Row 2: keyboard cycle
 	d.keyFace(displayNavOrderRow, sidebar, line)
 	d.fill(box{displayNavOrderRow.x, displayNavOrderRow.y, 4, displayNavOrderRow.h}, amber)
-	d.text(a.ui("顶栏入口排序 · 前 3 项常驻顶栏，其余收纳至展开钮", "Top Bar Order · First 3 pinned, remaining in Expand drawer"),
-		box{displayNavOrderRow.x + 16, displayNavOrderRow.y + 5, 420, 18}, 12, 700, false, ink, dtLeft)
-	d.text(a.ui("常驻顶栏 (3)", "PINNED (3)"), box{displayNavOrderRow.x + 370, displayNavOrderRow.y + 5, 96, 18}, 10, 700, true, amber, dtRight)
-	d.text(a.ui("展开抽屉", "DRAWER"), box{displayNavOrderRow.x + 516, displayNavOrderRow.y + 5, 118, 18}, 10, 700, true, aqua, dtRight)
-
-	// Amber dashed divider between Slot #3 (index 2) and Slot #4 (index 3)
-	divX := navOrderCardBox(2).x + navOrderCardBox(2).w + 12
-	for yy := displayNavOrderRow.y + 24; yy < displayNavOrderRow.y+displayNavOrderRow.h-8; yy += 6 {
-		d.fill(box{divX, yy, 2, 3}, amber)
-	}
-
+	d.text(a.ui("工具切换顺序    /    Ctrl + Tab", "Cycle order    /    Ctrl + Tab"), box{displayNavOrderRow.x + 16, displayNavOrderRow.y + 5, 510, 18}, 12, 700, false, ink, dtLeft)
 	order := a.prefs.navOrder()
 	for i, id := range order {
 		spec, ok := navModuleByID(id)
@@ -230,23 +219,14 @@ func (a *application) paintDisplayPage(now time.Time) {
 		card := navOrderCardBox(i)
 		leftB := navOrderLeftBtn(i)
 		rightB := navOrderRightBtn(i)
-		isPinned := i < 3
+
 		cFill, cStroke := rgb(30, 34, 41), line
 		arrowBase := rgb(22, 26, 32)
 		if dayMode {
 			cFill = rgb(252, 251, 248)
 			arrowBase = rgb(238, 237, 232)
 		}
-		if isPinned {
-			cStroke = tint(line, amber, 0.55)
-		} else {
-			if dayMode {
-				cFill = rgb(242, 241, 236)
-			} else {
-				cFill = rgb(24, 28, 34)
-			}
-			cStroke = tint(line, aqua, 0.55)
-		}
+		cStroke = tint(line, amber, .46)
 		d.border(card, cFill, cStroke)
 
 		// Left arrow button
@@ -281,10 +261,10 @@ func (a *application) paintDisplayPage(now time.Time) {
 		d.text(a.ui(spec.ZH, spec.EN), box{leftB.x + leftB.w + 2, card.y, rightB.x - (leftB.x + leftB.w) - 4, card.h}, 12, 700, false, ink, dtCenter)
 	}
 
-	// Row 3: Reduce Motion / Cursor Follow / Buddy Lyrics Floating OLED
+	// Row 3: Reduce Motion / Cursor Follow / Lyrics
 	a.switchRow(motionKey, a.ui("减少动效", "Reduce motion"), a.ui("简化过渡动效", "Simplify animations"), a.prefs.ReduceMotion)
 	a.switchRow(followKey, a.ui("光标跟随", "Cursor follow"), a.ui("面板微透视倾斜", "Subtle panel tilt"), a.prefs.FollowCursor)
-	a.switchRow(buddyLyricKey, a.ui("桌宠歌词", "Buddy lyrics"), a.ui("时间板下显歌名歌词", "Song & LRC below clock"), !a.prefs.HideBuddyLyrics)
+	a.switchRow(buddyLyricKey, a.ui("显示歌词", "Show lyrics"), a.ui("屏幕下方显示歌名与歌词", "Title and lyrics at screen bottom"), !a.prefs.HideBuddyLyrics)
 
 	segWell := rgb(20, 23, 27)
 	if dayMode {
@@ -297,7 +277,7 @@ func (a *application) paintDisplayPage(now time.Time) {
 	a.paintSegmentedOption(englishKey, "B", "English", a.prefs.Language == "en")
 
 	// Row 5: Default Launch Section (Last / Symbols / Memos / Deck Studio)
-	a.paintPrefCardFrame(launchRow, a.ui("呼出优先显示", "Default view"), a.ui("选择打开面板时默认进入的板块", "Initial section when panel opens"))
+	a.paintPrefCardFrame(launchRow, a.ui("F3 快速打开", "F3 shortcut"), a.ui("在桌面按 F3 时打开的工具", "Default tool from the desktop"))
 	d.border(box{launchLastKey.x - 2, launchLastKey.y - 2, launchDeckKey.x + launchDeckKey.w - launchLastKey.x + 4, launchLastKey.h + 4}, segWell, line)
 	a.paintSegmentedOption(launchLastKey, "", a.ui("上一次", "Last"), a.prefs.LaunchSection == launchLast)
 	a.paintSegmentedOption(launchSymbolKey, "", a.ui("符号", "Symbols"), a.prefs.LaunchSection == launchSymbol)
@@ -305,6 +285,6 @@ func (a *application) paintDisplayPage(now time.Time) {
 	a.paintSegmentedOption(launchDeckKey, "", a.ui("刻录台", "Deck"), a.prefs.LaunchSection == launchDeck)
 
 	d.segment(settingsX, footerLineY, panelRightEdge, footerLineY, line)
-	d.text(a.ui("点击 ◂ / ▸ 实时调整顶栏前 3 项常驻板块顺序 · 所有设置自动保存", "Use ◂ / ▸ to reorder pinned top-bar tabs live · settings auto-save"),
+	d.text(a.ui("使用 ◂ / ▸ 调整工具切换顺序，设置自动保存", "Use ◂ / ▸ to reorder tools. Changes are saved automatically."),
 		box{settingsX, footerBtnY, 648, footerBtnH}, 12, 500, false, muted, dtLeft)
 }

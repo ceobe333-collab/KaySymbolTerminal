@@ -42,7 +42,6 @@ const (
 	hotkeyScriptHK    = "script_hk"
 	hotkeyScriptTW    = "script_tw"
 	hotkeyScriptCN    = "script_cn"
-	hotkeyBuddyAction = "buddy_action"
 )
 
 type shortcut struct {
@@ -63,8 +62,8 @@ var defaultShortcut = shortcut{Modifiers: modControl | modAlt, Key: 0x20}
 
 var hotkeyActions = []hotkeyAction{
 	// Global scope (only hotkeyToggle keeps a default binding)
-	{ID: hotkeyToggle, Scope: hotkeyScopeGlobal, ZH: "呼出 / 收起面板", EN: "Open / close panel", Global: true, Default: defaultShortcut},
-	{ID: hotkeySwitchMode, Scope: hotkeyScopeGlobal, ZH: "切换符号 / 备忘", EN: "Switch Symbols / Memos"},
+	{ID: hotkeyToggle, Scope: hotkeyScopeGlobal, ZH: "呼出 / 收起符号", EN: "Toggle symbols", Global: true, Default: defaultShortcut},
+	{ID: hotkeySwitchMode, Scope: hotkeyScopeGlobal, ZH: "循环切换工具", EN: "Cycle tools"},
 	{ID: hotkeySettings, Scope: hotkeyScopeGlobal, ZH: "打开 / 返回设置", EN: "Settings / back"},
 
 	// Symbol panel scope
@@ -83,7 +82,6 @@ var hotkeyActions = []hotkeyAction{
 	{ID: hotkeyScriptHK, Scope: hotkeyScopeConvert, ZH: "目标：香港繁体", EN: "Output: HK"},
 	{ID: hotkeyScriptTW, Scope: hotkeyScopeConvert, ZH: "目标：台湾繁体", EN: "Output: TW"},
 	{ID: hotkeyScriptCN, Scope: hotkeyScopeConvert, ZH: "目标：大陆简体", EN: "Output: CN"},
-	{ID: hotkeyBuddyAction, Scope: hotkeyScopeConvert, ZH: "桌宠互动触发（预留）", EN: "Companion interaction (slot)", Reserved: true},
 }
 
 func hotkeyActionsForScope(scope string) []hotkeyAction {

@@ -14,7 +14,9 @@ type buddyCanvas struct {
 }
 
 func (a *application) react(reaction companionReaction, now time.Time) {
-	a.companion.respond(reaction, now)
+	if a.allowBuddy() {
+		a.companion.respond(reaction, now)
+	}
 }
 
 func (a *application) buddyHit(p point, bounds winRect) bool {
@@ -37,7 +39,7 @@ func (a *application) buddyHit(p point, bounds winRect) bool {
 // is intentionally paused in v3.1.0 so Kay stays on her default sprite until per-theme
 // character rosters (e.g., Muelsyse / Sui) and outfit gameplay are introduced.
 func (a *application) updateBuddy(now time.Time) {
-	if a.buddy == 0 {
+	if a.buddy == 0 || !a.allowBuddy() {
 		return
 	}
 	width, height := a.buddyPixels()
@@ -52,9 +54,24 @@ func (a *application) updateBuddy(now time.Time) {
 	frame := character.frame(now, a.started, companionInput{
 		day:     false,
 		hovered: hovered, pressed: a.pressed && !parked, dragging: a.dragging,
-		working: !parked && !held && a.opened && !a.settings && (!a.preview || a.pickerHover && !a.inside),
+		working: !parked && !held && ((a.memos.timer.running && !a.memos.timer.stopwatchMode) || (a.opened && !a.settings && (!a.preview || a.pickerHover && !a.inside))),
 		idle:    !parked && !a.opened && !hovered, still: a.prefs.ReduceMotion, look: look,
 	})
+	if !a.dragging && !a.pressed && !parked {
+		if now.Before(a.desk.snackUntil) {
+			if a.prefs.ReduceMotion {
+				frame = singlePose(poseSnackHappy)
+			} else {
+				frame = singlePose(poseIdle)
+				animateSnack(&frame, snackDuration.Seconds()-a.desk.snackUntil.Sub(now).Seconds())
+			}
+		} else if now.Before(a.desk.patUntil) {
+			frame = singlePose(poseSnackHappy)
+			if !a.prefs.ReduceMotion {
+				frame.headTilt = .07 * math.Sin(a.desk.patUntil.Sub(now).Seconds()*6)
+			}
+		}
+	}
 	hm, sec, tzTag := a.memos.buddyClockDisplay(now)
 	clockKey := hm + ":" + sec + "@" + tzTag
 	if a.buddyDIB == nil || a.buddyDIB.width != width || a.buddyDIB.height != height {
@@ -68,6 +85,7 @@ func (a *application) updateBuddy(now time.Time) {
 	if character.rendered && edge == a.edgeDrawn && (edge.park == 1 || previous == frame && character.active == active && a.buddyClockKey == clockKey) {
 		return
 	}
+	character.visual = frame
 	character.rendered, character.active, a.edgeDrawn, a.buddyClockKey = true, active, edge, clockKey
 	canvas := buddyCanvas{dib: a.buddyDIB, scale: float64(width) / buddyWidth, opacity: 255}
 	clear(canvas.pixels)

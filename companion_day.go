@@ -6,6 +6,7 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"os"
 	"time"
 )
 
@@ -32,7 +33,7 @@ type dayCompanion struct {
 
 func loadDayCompanion() (dayCompanion, error) {
 	var d dayCompanion
-	f, err := assets.Open("assets/kay-day.png")
+	f, err := os.Open("assets/kay-day.png") // v3 regression fixture only
 	if err != nil {
 		return d, err
 	}

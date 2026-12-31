@@ -17,10 +17,10 @@ const (
 	rows       = 4
 	perPage    = columns * rows
 
-	lensX         = 334
-	lensY         = 278
-	lensRadius    = 146
-	rimPortRadius = 155
+	lensX          = 334
+	lensY          = 278
+	lensRadius     = 146
+	rimPortRadius  = 155
 	orbitRadius    = 174
 	settingsX      = 240
 	spEdge         = 16
@@ -63,33 +63,33 @@ func (b arcCard) onKey(x, y int) bool {
 }
 
 var (
-	symbolTab       = box{232, 18, 88, 39}
-	convertTab      = box{328, 18, 42, 39}
-	standbyKey      = box{378, 18, 42, 39}
-	standbyBackKey  = box{363, 358, 178, 38}
-	searchFrame     = box{428, 18, 366, 39}
-	searchEdit      = box{459, 26, 295, 24}
-	clearKey        = box{759, 23, 28, 28}
-	settingsKey     = box{802, 18, 42, 39}
-	closeKey        = box{852, 18, 36, 39}
-	categoryFrame   = box{12, 121, 222, 317}
-	categoryWheel   = box{12, 86, 222, 417}
-	categoryPrev    = box{32, footerBtnY, 36, footerBtnH}
-	categoryNext    = box{160, footerBtnY, 36, footerBtnH}
-	gridFrame       = box{428, 116, 464, 326}
-	previousKey     = box{752, footerBtnY, 36, footerBtnH}
-	nextKey         = box{panelRightEdge - 36, footerBtnY, 36, footerBtnH}
-	copyKey         = box{206, footerBtnY, 120, footerBtnH}
-	insertKey       = box{334, footerBtnY, 120, footerBtnH}
-	clickMode       = box{settingsX, 150, 320, 62}
-	hoverMode       = box{568, 150, 320, 62}
-	topmostKey      = box{settingsX, 242, 320, 58}
-	edgeHideKey     = box{568, 242, 320, 58}
-	startupOption   = box{settingsX, 308, 320, 58}
-	fullscreenKey   = box{568, 308, 320, 58}
-	alertRow        = box{settingsX, 376, 648, 56}
-	alertToastKey   = box{628, 386, 120, 36}
-	alertSystemKey  = box{756, 386, 120, 36}
+	symbolTab          = box{232, 18, 88, 39}
+	convertTab         = box{328, 18, 42, 39}
+	standbyKey         = box{378, 18, 42, 39}
+	standbyBackKey     = box{363, 358, 178, 38}
+	searchFrame        = box{428, 18, 366, 39}
+	searchEdit         = box{459, 26, 295, 24}
+	clearKey           = box{759, 23, 28, 28}
+	settingsKey        = box{802, 18, 42, 39}
+	closeKey           = box{852, 18, 36, 39}
+	categoryFrame      = box{12, 121, 222, 317}
+	categoryWheel      = box{12, 86, 222, 417}
+	categoryPrev       = box{32, footerBtnY, 36, footerBtnH}
+	categoryNext       = box{160, footerBtnY, 36, footerBtnH}
+	gridFrame          = box{428, 116, 464, 326}
+	previousKey        = box{752, footerBtnY, 36, footerBtnH}
+	nextKey            = box{panelRightEdge - 36, footerBtnY, 36, footerBtnH}
+	copyKey            = box{206, footerBtnY, 120, footerBtnH}
+	insertKey          = box{334, footerBtnY, 120, footerBtnH}
+	clickMode          = box{settingsX, 150, 320, 62}
+	hoverMode          = box{568, 150, 320, 62}
+	topmostKey         = box{settingsX, 242, 320, 58}
+	edgeHideKey        = box{568, 242, 320, 58}
+	startupOption      = box{settingsX, 308, 320, 58}
+	fullscreenKey      = box{568, 308, 320, 58}
+	alertRow           = box{settingsX, 376, 648, 56}
+	alertToastKey      = box{628, 386, 120, 36}
+	alertSystemKey     = box{756, 386, 120, 36}
 	displayThemeRow    = box{settingsX, 126, 648, 52}
 	displayOpenDeckKey = box{736, 134, 140, 36}
 	displayNavOrderRow = box{settingsX, 188, 648, 66}
@@ -104,11 +104,11 @@ var (
 	launchSymbolKey    = box{568, 396, 98, 36}
 	launchMemoKey      = box{668, 396, 102, 36}
 	launchDeckKey      = box{772, 396, 104, 36}
-	shortcutRow     = box{settingsX, 137, 648, 105}
-	shortcutKey     = box{254, 171, 438, 35}
-	shortcutReset   = box{707, 171, 162, 35}
-	licensesKey     = box{settingsX, footerBtnY, 256, footerBtnH}
-	exitKey         = box{panelRightEdge - 164, footerBtnY, 164, footerBtnH}
+	shortcutRow        = box{settingsX, 137, 648, 105}
+	shortcutKey        = box{254, 171, 438, 35}
+	shortcutReset      = box{707, 171, 162, 35}
+	licensesKey        = box{settingsX, footerBtnY, 256, footerBtnH}
+	exitKey            = box{panelRightEdge - 164, footerBtnY, 164, footerBtnH}
 )
 
 const (
@@ -149,14 +149,8 @@ func settingsTargets(page int) []box {
 }
 
 // Nav-order cards inside displayNavOrderRow (y=188..254):
-// Slots 0..2 sit left of the dashed divider (Pinned 3), Slot 3 sits right (Drawer).
-func navOrderCardBox(slot int) box {
-	x := settingsX + 12 + slot*152
-	if slot >= 3 {
-		x += 24 // Extra visual gap across the Pinned(3) | Drawer divider
-	}
-	return box{x, 214, 144, 32}
-}
+// Equal-width controls follow the Ctrl+Tab cycle.
+func navOrderCardBox(slot int) box { return box{settingsX + 12 + slot*158, 214, 150, 32} }
 
 func navOrderLeftBtn(slot int) box {
 	c := navOrderCardBox(slot)
@@ -309,16 +303,16 @@ type headerMetrics struct {
 // + right-anchored settings button, letting the center capsule expand cleanly.
 func computeHeaderLayout(expand [5]float64, pinnedExpandedW [3]int) headerMetrics {
 	const (
-		leftStart      = 232
-		rightEnd       = panelRightEdge - 36 - spGap // 844
-		gap            = spGap                       // 8
-		topY           = 18
-		height         = 39
-		pinCollapsed   = 42
-		moreCollapsed  = 32
-		moreExpanded   = 98
-		setCollapsed   = 42
-		setExpanded    = 88
+		leftStart     = 232
+		rightEnd      = panelRightEdge - 36 - spGap // 844
+		gap           = spGap                       // 8
+		topY          = 18
+		height        = 39
+		pinCollapsed  = 42
+		moreCollapsed = 32
+		moreExpanded  = 98
+		setCollapsed  = 42
+		setExpanded   = 88
 	)
 	var pinned [3]box
 	x := leftStart

@@ -225,7 +225,7 @@ func findLocalTapeAudio(themeID, slug string) string {
 		dirs = append(dirs, filepath.Join(cwd, "tapes"))
 	}
 	if cfg, err := os.UserConfigDir(); err == nil {
-		dirs = append(dirs, filepath.Join(cfg, "KayDeckTerminal", "tapes"), filepath.Join(cfg, "KaySymbolTerminal", "tapes"))
+		dirs = append(dirs, filepath.Join(cfg, previewDir, "tapes"))
 	}
 	var names []string
 	if slug != "" {
@@ -278,6 +278,7 @@ func (a *application) stopTapeAudio() {
 	}
 	a.tape.audioPaused = false
 	a.tape.audioPath = ""
+	a.tape.hasAudioFile = false
 }
 
 // pauseTapeAudio cleanly pauses MCI WITHOUT closing the handle, preserving exact millisecond position.
@@ -379,7 +380,8 @@ func (a *application) syncTapeAudioPlaybackAt(seekMs int) {
 			if !mciCmd("resume kay_tape_bgm") {
 				from := max(0, a.tape.pausedPosMs)
 				if !mciCmd(fmt.Sprintf("play kay_tape_bgm from %d", from)) {
-					mciCmd("play kay_tape_bgm")
+					a.playFailed()
+					return
 				}
 			}
 			a.tape.audioPaused = false
@@ -399,6 +401,7 @@ func (a *application) syncTapeAudioPlaybackAt(seekMs int) {
 	if mciCmd(fmt.Sprintf(`open "%s" type mpegvideo alias kay_tape_bgm`, escaped)) ||
 		mciCmd(fmt.Sprintf(`open "%s" alias kay_tape_bgm`, escaped)) {
 		a.tape.audioOpen = true
+		a.tape.hasAudioFile = true
 		a.tape.audioPaused = false
 		a.tape.audioPath = path
 		mciCmd("set kay_tape_bgm time format milliseconds")
@@ -409,23 +412,29 @@ func (a *application) syncTapeAudioPlaybackAt(seekMs int) {
 		}
 		a.applyTapeAudioVolume()
 		startMs = clamp(startMs, 0, max(0, a.tape.audioLenMs-200))
-		if startMs > 0 {
-			if !mciCmd(fmt.Sprintf("play kay_tape_bgm from %d", startMs)) {
-				mciCmd("play kay_tape_bgm")
-			}
-		} else {
-			mciCmd("play kay_tape_bgm")
+		if !mciCmd(fmt.Sprintf("play kay_tape_bgm from %d", startMs)) && !mciCmd("play kay_tape_bgm") {
+			a.playFailed()
+			return
 		}
 		a.tape.audioPosMs = startMs
 		a.tape.pausedPosMs = startMs
 		a.tape.tapePos = clamp01(float64(startMs) / float64(max(1, a.tape.audioLenMs)))
 		a.tape.lyricsPath = ""
 		a.syncTapeLyrics(path)
+	} else {
+		a.playFailed()
 	}
 	a.updateLyricOverlay(time.Now())
 }
 
 func (a *application) toggleTapePlayPause(now time.Time) {
+	if a.tape.phase != tapePhaseIdle {
+		return
+	}
+	if !a.tape.playing && len(a.tape.tracksForCart(a.tape.loadedIdx)) == 0 {
+		a.promptAddCustomTracks()
+		return
+	}
 	if a.tape.ejected {
 		a.tape.playing = true
 		a.requestTapeLoad(a.tape.loadedIdx, now)
@@ -600,7 +609,7 @@ func (a *application) tapeDeckAnimating(now time.Time) bool {
 		}
 	}
 	visible := a.opened && a.deckMode && !a.settings
-	bgAudio := a.opened && ((a.tape.playing && !a.tape.ejected) || (a.synth.seqRunning && a.synth.enabled))
+	bgAudio := visible && ((a.tape.playing && !a.tape.ejected) || (a.synth.seqRunning && a.synth.enabled))
 	return a.tape.animating(now, a.prefs.ReduceMotion, visible) || (visible && a.synth.animating(now, a.prefs.ReduceMotion)) || (bgAudio && !a.prefs.ReduceMotion)
 }
 
@@ -669,7 +678,7 @@ func (a *application) stepTapeDeck(now time.Time) {
 		// Only auto-start playback if the deck was actively playing before the swap!
 		if a.tape.playing {
 			a.stopTapeAudio()
-			a.syncTapeAudioPlaybackAt(0)
+			a.syncTapeAudioPlaybackAt(a.tape.pausedPosMs)
 		} else {
 			a.stopTapeAudio()
 			a.updateLyricOverlay(now)
@@ -715,11 +724,11 @@ func (a *application) promptAddCustomTracks() {
 	const bufLen = 32768
 	buf := make([]uint16, bufLen)
 	filter := utf16.Encode([]rune("Audio Files (*.mp3;*.wav;*.m4a;*.wma)\x00*.mp3;*.wav;*.m4a;*.wma\x00All Files (*.*)\x00*.*\x00\x00"))
-	title := textPointer(a.ui("选择要加入当前主题磁带的本地歌曲（支持多选）", "Select local songs to add to current tape (multi-select)"))
+	title := textPointer(a.ui("选择本地音频（支持多选）", "Select local songs to add to current tape (multi-select)"))
 
 	ofn := openFileNameW{
 		lStructSize: uint32(unsafe.Sizeof(openFileNameW{})),
-		hwndOwner:   a.panel,
+		hwndOwner:   a.dialogParent(),
 		lpstrFilter: &filter[0],
 		lpstrFile:   &buf[0],
 		nMaxFile:    bufLen,
@@ -803,6 +812,8 @@ func (a *application) importCustomTrackPaths(paths []string) {
 	cart := a.tape.currentCart()
 	added := a.tape.customLib.addFiles(cart.ThemeID, paths, probeAudioDurationSec)
 	if added > 0 {
+		a.findPlayable()
+		a.desk.flash(time.Now(), fmt.Sprintf(a.ui("已导入 %d 首音频", "Imported %d tracks"), added))
 		playTapeSFX(tapeSFXLock)
 		a.status = fmt.Sprintf(a.ui("已加入 %d 首歌曲至「%s」歌单", "Added %d song(s) to %s playlist"), added, cart.NameZH)
 		// Scroll playlist smoothly so newly added tracks are visible if on Stage 03
@@ -811,6 +822,7 @@ func (a *application) importCustomTrackPaths(paths []string) {
 			a.tape.trackScroll = len(tracks) - 4
 		}
 	} else {
+		a.desk.flash(time.Now(), a.ui("文件已存在或格式不支持", "Duplicate or unsupported file"))
 		a.status = a.ui("未发现可导入的新音频（支持 MP3 / WAV / M4A / WMA）", "No new audio tracks imported (supports MP3 / WAV / M4A / WMA)")
 	}
 	a.redraw()
@@ -841,10 +853,13 @@ func (a *application) requestTapeLoad(idx int, now time.Time) {
 }
 
 func (a *application) commitThemeWithTransition(id string, now time.Time) {
-	if id != themeRhineLab {
-		id = themeEndfield
+	if id != themeEndfield {
+		return
 	}
 	sameTheme := a.prefs.Theme == id && activeTheme.id == id
+	if sameTheme {
+		return
+	}
 
 	// Capture previous theme pixels (including crisp labels) before swapping palette.
 	if !sameTheme && !a.prefs.ReduceMotion && a.opened && a.draw != nil && a.draw.buffer != nil {
@@ -872,7 +887,7 @@ func (a *application) commitThemeWithTransition(id string, now time.Time) {
 	a.prefs.Theme = id
 	a.prefs.save()
 	applyPaletteByID(id)
-	a.synth.applyThemeProfile(id)
+	// Theme selection never edits the shared synth state.
 	a.draw.releaseThemeSurfaces()
 	if dayMode {
 		a.draw.prepareDial()
@@ -1160,16 +1175,7 @@ func (a *application) paintFullCassetteBody(b box, idx int, reelAngle, tapePos f
 	}
 }
 
-// paintDeckSideFlanks renders 100% interactive mechanical hardware flanks:
-//   - Left Flank:  GAIN vertical volume fader rail (drag/click/wheel) + interactive PWR (audio toggle) & RUN (play/pause) LEDs
-//   - Right Flank: Interactive LOCK bay latch (click to eject/load) + interactive LOOP mode switch (1·REP / ALL)
-// drawThemeLogo draws a crisp SDF anti-aliased vector emblem for each theme slot (0..5):
-//   - 0: Endfield Industries corporate angular beveled insignia
-//   - 1: Rhine Lab Möbius-infinity interlocking ribbon emblem
-//   - 2: 祀的画 (丹青渡) carved cinnabar square seal & ink-brush crest
-//   - 3: 可露希尔 (卫戍协议：规程) twin-antenna CRT little-TV mascot logo
-//   - 4: 叙拉古人 (叙拉古人/揭幕者) gilded baroque diamond mask crest
-//   - 5: 卡西米尔 (长夜临光) radiant 4-point knight star emblem
+// Only END-01 has a visual identity in this build.
 func (a *application) drawThemeLogo(b box, slot int, fg, accent, bg color) {
 	d := a.draw
 	cx := float64(b.x) + float64(b.w)*0.5
@@ -1202,372 +1208,6 @@ func (a *application) drawThemeLogo(b box, slot int, fg, accent, bg color) {
 			{cx + r*0.36, cy - r*0.46},
 		}, accent, 1)
 
-	case 1:
-		// Exact SDF replica of the Rhine Lab infinity emblem (aspect 2.204:1)
-		d.drawRhineLabEmblem(cx, cy, float64(b.w)*0.90, float64(b.h)*0.86, fg)
-
-	case 2:
-		// 祀的画 · 丹青渡: Carved vermilion square seal frame with stylized brush strokes
-		sHalf := r * 0.86
-		d.aaFillRoundedRect(cx-sHalf, cy-sHalf, sHalf*2, sHalf*2, max(1.0, r*0.16), rgb(192, 54, 44), 1)
-		d.aaFillRoundedRect(cx-sHalf*0.76, cy-sHalf*0.76, sHalf*1.52, sHalf*1.52, max(0.8, r*0.10), rgb(250, 245, 234), 0.95)
-		d.aaFillRoundedRect(cx-sHalf*0.58, cy-sHalf*0.58, sHalf*1.16, sHalf*1.16, max(0.6, r*0.08), rgb(192, 54, 44), 1)
-		// Minimalist calligraphic white seal strokes inside
-		sw := max(1.0, r*0.16)
-		d.aaSegment(cx-r*0.34, cy-r*0.24, cx+r*0.34, cy-r*0.24, sw, rgb(252, 248, 240), 1)
-		d.aaSegment(cx, cy-r*0.24, cx, cy+r*0.36, sw, rgb(252, 248, 240), 1)
-		d.aaSegment(cx-r*0.32, cy+r*0.36, cx+r*0.34, cy+r*0.36, sw, rgb(252, 248, 240), 1)
-
-	case 3:
-		// 可露希尔 · 卫戍协议：规程: Little CRT TV mascot with V-antennas & cute screen eyes
-		tw, th := r*1.72, r*1.28
-		ty := cy + r*0.18
-		sw := max(1.1, r*0.18)
-		// Twin V-antennas on top
-		d.aaSegment(cx-r*0.18, ty-th*0.5, cx-r*0.56, cy-r*0.86, sw, accent, 1)
-		d.aaSegment(cx+r*0.18, ty-th*0.5, cx+r*0.56, cy-r*0.86, sw, accent, 1)
-		// CRT casing & glowing mint screen
-		d.aaFillRoundedRect(cx-tw*0.5, ty-th*0.5, tw, th, max(1.5, r*0.28), fg, 1)
-		d.aaFillRoundedRect(cx-tw*0.38, ty-th*0.34, tw*0.76, th*0.68, max(1.0, r*0.16), rgb(22, 16, 36), 1)
-		// Cute pixel CRT eyes
-		d.aaDot(cx-r*0.26, ty, max(1.1, r*0.16), rgb(68, 232, 196), 1)
-		d.aaDot(cx+r*0.26, ty, max(1.1, r*0.16), rgb(68, 232, 196), 1)
-
-	case 4:
-		// 叙拉古人 · 揭幕者: Baroque gilded diamond carnival mask crest
-		d.aaFillPolygon([]pointF{
-			{cx, cy - r*0.92},
-			{cx + r*0.84, cy},
-			{cx, cy + r*0.92},
-			{cx - r*0.84, cy},
-		}, accent, 1)
-		d.aaFillPolygon([]pointF{
-			{cx, cy - r*0.58},
-			{cx + r*0.52, cy},
-			{cx, cy + r*0.58},
-			{cx - r*0.52, cy},
-		}, bg, 1)
-		d.aaFillPolygon([]pointF{
-			{cx, cy - r*0.28},
-			{cx + r*0.26, cy},
-			{cx, cy + r*0.28},
-			{cx - r*0.26, cy},
-		}, rgb(208, 166, 92), 1)
-
-	default:
-		// 卡西米尔 · 长夜临光: Radiant 4-point Near Light knight star + subtle gold ring
-		d.aaEllipseArc(cx, cy, r*0.72, r*0.72, 0, 360, max(0.9, r*0.14), rgb(232, 62, 132), 0.85)
-		d.aaFillPolygon([]pointF{
-			{cx, cy - r*0.96},
-			{cx + r*0.24, cy - r*0.24},
-			{cx + r*0.96, cy},
-			{cx + r*0.24, cy + r*0.24},
-			{cx, cy + r*0.96},
-			{cx - r*0.24, cy + r*0.24},
-			{cx - r*0.96, cy},
-			{cx - r*0.24, cy - r*0.24},
-		}, accent, 1)
-		d.aaDot(cx, cy, max(1.0, r*0.18), fg, 1)
-	}
-}
-
-type rackSpineTheme struct {
-	fill, stroke, topSpec, accent, accent2, txtCol, subCol color
-	index, code, titleZH, titleEN, badge                   string
-}
-
-func rackThemeForSlot(slot int) rackSpineTheme {
-	switch slot {
-	case 0:
-		c := tapeCartridges[0]
-		return rackSpineTheme{
-			fill: rgb(36, 41, 48), stroke: rgb(104, 114, 126), topSpec: rgb(78, 86, 96),
-			accent: rgb(245, 190, 68), accent2: rgb(92, 206, 214),
-			txtCol: rgb(240, 244, 246), subCol: rgb(162, 174, 186),
-			index: c.Index, code: c.Code, titleZH: c.NameZH, titleEN: c.NameEN, badge: "A",
-		}
-	case 1:
-		c := tapeCartridges[1]
-		return rackSpineTheme{
-			fill: rgb(249, 248, 244), stroke: rgb(116, 122, 126), topSpec: rgb(255, 255, 253),
-			accent: rgb(226, 86, 18), accent2: rgb(196, 228, 48),
-			txtCol: rgb(24, 27, 30), subCol: rgb(92, 98, 104),
-			index: c.Index, code: c.Code, titleZH: c.NameZH, titleEN: c.NameEN, badge: "B",
-		}
-	case 2:
-		p := tapePreviewCarts[0]
-		return rackSpineTheme{
-			fill: rgb(242, 237, 223), stroke: rgb(76, 134, 126), topSpec: rgb(252, 249, 240),
-			accent: rgb(42, 126, 118), accent2: rgb(192, 54, 44),
-			txtCol: rgb(28, 34, 34), subCol: rgb(88, 108, 104),
-			index: p.Index, code: p.Code, titleZH: p.NameZH + " · " + p.RefZH, titleEN: p.NameEN, badge: p.Stamp,
-		}
-	case 3:
-		p := tapePreviewCarts[1]
-		return rackSpineTheme{
-			fill: rgb(30, 22, 46), stroke: rgb(156, 72, 146), topSpec: rgb(56, 40, 82),
-			accent: rgb(234, 68, 148), accent2: rgb(68, 232, 196),
-			txtCol: rgb(244, 238, 252), subCol: rgb(110, 226, 198),
-			index: p.Index, code: p.Code, titleZH: p.NameZH + " · 卫戍规程", titleEN: p.NameEN + " · CRT", badge: p.Stamp,
-		}
-	case 4:
-		p := tapePreviewCarts[2]
-		return rackSpineTheme{
-			fill: rgb(26, 20, 22), stroke: rgb(146, 46, 58), topSpec: rgb(58, 32, 38),
-			accent: rgb(172, 34, 48), accent2: rgb(208, 166, 92),
-			txtCol: rgb(238, 228, 210), subCol: rgb(208, 166, 92),
-			index: p.Index, code: p.Code, titleZH: p.NameZH + " · 揭幕者", titleEN: p.NameEN, badge: p.Stamp,
-		}
-	default:
-		p := tapePreviewCarts[3]
-		return rackSpineTheme{
-			fill: rgb(18, 20, 26), stroke: rgb(176, 142, 54), topSpec: rgb(44, 46, 56),
-			accent: rgb(246, 198, 66), accent2: rgb(232, 62, 132),
-			txtCol: rgb(242, 244, 248), subCol: rgb(232, 92, 152),
-			index: p.Index, code: p.Code, titleZH: p.NameZH + " · " + p.RefZH, titleEN: p.NameEN + " · " + p.RefEN, badge: p.Stamp,
-		}
-	}
-}
-
-// paintRackTopEdgeSpine renders the taller frosted acrylic top spine of a cassette
-// protective case inside the right rack, with the theme's vector logo on the right.
-func (a *application) paintRackTopEdgeSpine(b box, slot int, lift float64) {
-	d := a.draw
-	rt := rackThemeForSlot(slot)
-	if lift > 0.01 {
-		d.fill(box{b.x + 2, b.y + b.h, b.w - 2, 2}, matteDark)
-	}
-	d.border(b, rt.fill, rt.stroke)
-	// Translucent acrylic top-edge bevel specular strip
-	d.fill(box{b.x + 1, b.y + 1, b.w - 2, 3}, rt.topSpec)
-	// Protective case clasp notches
-	d.fill(box{b.x + 12, b.y + 1, 6, 2}, rt.stroke)
-	d.fill(box{b.x + b.w - 18, b.y + 1, 6, 2}, rt.stroke)
-	// Left primary theme spine bar
-	d.fill(box{b.x + 1, b.y + 1, 5, b.h - 2}, rt.accent)
-
-	fontSz := 11
-	if b.h <= 24 {
-		fontSz = 10
-	}
-	d.text(rt.index, box{b.x + 10, b.y + 2, 20, b.h - 3}, fontSz, 800, true, rt.accent, dtLeft)
-	logoH := clamp(b.h-10, 14, 20)
-	logoW := logoH
-	if slot == 1 {
-		// Give Rhine Lab's 2.2:1 horizontal infinity logo a proportional wide slot on the spine
-		logoW = clamp(logoH+10, 24, 30)
-	}
-	d.text(a.ui(rt.titleZH, rt.titleEN), box{b.x + 31, b.y + 2, b.w - 40 - logoW, b.h - 3}, fontSz, 700, false, rt.txtCol, dtLeft)
-
-	// Right-side Theme Logo emblem
-	lb := box{b.x + b.w - logoW - 6, b.y + (b.h-logoH)/2, logoW, logoH}
-	logoFg := rt.txtCol
-	if slot == 1 {
-		logoFg = rgb(24, 27, 30)
-	}
-	a.drawThemeLogo(lb, slot, logoFg, rt.accent, rt.fill)
-}
-
-// paintRackProtectiveCasePoster renders a collectible translucent cassette protective
-// jewel-case (left hinged spine + frosted acrylic specular sheen + corner latches)
-// enclosing a bespoke graphic style poster for each theme (01..06).
-func (a *application) paintRackProtectiveCasePoster(card box, slot int) {
-	d := a.draw
-	rt := rackThemeForSlot(slot)
-
-	// 1) Translucent outer jewel-case shell + left 10px molded hinge spine
-	caseOuter := tint(rt.stroke, faceplate, .30)
-	d.border(card, rt.fill, caseOuter)
-	hinge := box{card.x + 1, card.y + 1, 10, card.h - 2}
-	d.fill(hinge, tint(rt.fill, rt.stroke, .32))
-	d.fill(box{hinge.x, hinge.y, 3, hinge.h}, rt.accent)
-	d.segment(hinge.x+hinge.w, hinge.y, hinge.x+hinge.w, hinge.y+hinge.h-1, caseOuter)
-	// Tiny acrylic hinge teeth along left spine
-	for hy := hinge.y + 12; hy < hinge.y+hinge.h-12; hy += 18 {
-		d.fill(box{hinge.x + 4, hy, 5, 3}, tint(rt.stroke, faceplate, .28))
-	}
-
-	// Poster art canvas inside the protective case (right of the hinge spine)
-	ctaH := 19
-	art := box{card.x + 12, card.y + 2, card.w - 14, max(44, card.h-ctaH-3)}
-	cy := float64(art.y) + float64(art.h)*0.5
-
-	// 2) Bespoke Theme Poster Artwork (zero tape reels/spindles!)
-	switch slot {
-	case 0:
-		// === 01 终末地 · 工业机能 Poster ===
-		d.fill(art, rgb(20, 23, 28))
-		// Subtle industrial coordinate grid
-		for gx := art.x + 18; gx < art.x+art.w; gx += 22 {
-			d.segment(gx, art.y, gx, art.y+art.h-1, rgb(32, 37, 44))
-		}
-		for gy := art.y + 16; gy < art.y+art.h; gy += 20 {
-			d.segment(art.x, gy, art.x+art.w-1, gy, rgb(32, 37, 44))
-		}
-		// Bold diagonal amber protocol ribbon slashing across upper-right
-		d.flushAA()
-		d.aaFillPolygon([]pointF{
-			{float64(art.x + art.w - 64), float64(art.y)},
-			{float64(art.x + art.w - 22), float64(art.y)},
-			{float64(art.x + art.w - 72), float64(art.y + art.h)},
-			{float64(art.x + art.w - 114), float64(art.y + art.h)},
-		}, rgb(245, 190, 68), 0.18)
-		d.aaFillPolygon([]pointF{
-			{float64(art.x + art.w - 30), float64(art.y)},
-			{float64(art.x + art.w - 14), float64(art.y)},
-			{float64(art.x + art.w - 64), float64(art.y + art.h)},
-			{float64(art.x + art.w - 80), float64(art.y + art.h)},
-		}, rgb(92, 206, 214), 0.24)
-		// Large Endfield Corporate Logo hero mark on right
-		a.drawThemeLogo(box{art.x + art.w - 58, art.y + 14, 46, 46}, 0, rgb(238, 242, 246), rgb(245, 190, 68), rgb(20, 23, 28))
-		d.fill(box{art.x + 8, art.y + 10, 26, 3}, rgb(245, 190, 68))
-		d.text("ENDFIELD", box{art.x + 8, art.y + 16, 118, 22}, 15, 800, true, rgb(244, 246, 244), dtLeft)
-		d.text(a.ui("终末地工业 · 机能终端", "INDUSTRIAL PROTOCOL"), box{art.x + 8, art.y + 39, 126, 16}, 10, 650, false, rgb(245, 190, 68), dtLeft)
-		d.text("NO.01 // SIDE A", box{art.x + 8, art.y + art.h - 18, 120, 14}, 9, 650, true, rgb(146, 160, 172), dtLeft)
-
-	case 1:
-		// === 02 莱茵生命 · 访问 OS Poster ===
-		d.fill(art, rgb(244, 243, 238))
-		// Fine Swiss drafting grid
-		for gx := art.x + 20; gx < art.x+art.w; gx += 24 {
-			d.segment(gx, art.y, gx, art.y+art.h-1, rgb(232, 231, 225))
-		}
-		for gy := art.y + 18; gy < art.y+art.h; gy += 22 {
-			d.segment(art.x, gy, art.x+art.w-1, gy, rgb(232, 231, 225))
-		}
-		// Iconic PERMISSION AUTHORIZED concentric optical ring + 2 orange satellite dots on right
-		d.flushAA()
-		rx, ry := float64(art.x+art.w-42), cy
-		d.aaEllipseArc(rx, ry, 28, 28, -50, 275, 1.4, rgb(24, 27, 30), 0.92)
-		d.aaEllipseArc(rx, ry, 21, 21, 0, 360, 1.3, rgb(255, 255, 255), 0.95)
-		d.aaDot(rx-12, ry-18, 2.8, rgb(226, 86, 18), 0.98)
-		d.aaDot(rx+14, ry+16, 2.8, rgb(226, 86, 18), 0.98)
-		a.drawThemeLogo(box{art.x + art.w - 63, int(ry) - 11, 42, 22}, 1, rgb(24, 27, 30), rgb(226, 86, 18), rgb(244, 243, 238))
-		// Carbon Monolith black title block on left (PV CMPT CTRL / NRG motif)
-		mono := box{art.x + 8, art.y + 12, 92, 34}
-		d.fill(mono, rgb(24, 27, 30))
-		d.fill(box{mono.x + mono.w - 6, mono.y, 6, 6}, rgb(226, 86, 18))
-		d.text("RHINE LAB", box{mono.x + 6, mono.y + 3, mono.w - 14, 16}, 11, 800, true, rgb(252, 252, 250), dtLeft)
-		d.text("ACCESS OS", box{mono.x + 6, mono.y + 18, mono.w - 12, 14}, 9, 650, true, rgb(196, 228, 48), dtLeft)
-		d.text(a.ui("莱茵生命 · 访问", "LONE TRAIL"), box{art.x + 8, art.y + 52, 110, 16}, 10, 700, false, rgb(24, 27, 30), dtLeft)
-		d.fill(box{art.x + 8, art.y + art.h - 11, 44, 3}, rgb(226, 86, 18))
-		d.fill(box{art.x + 56, art.y + art.h - 11, 22, 3}, rgb(196, 228, 48))
-
-	case 2:
-		// === 03 祀的画 · 丹青渡 Poster (Xuan paper, celadon ink mountains, moon halo, cinnabar seal) ===
-		d.fill(art, rgb(244, 239, 226))
-		d.flushAA()
-		// Soft rising celadon-gold moon halo
-		d.aaFillCircle(float64(art.x+art.w-42), float64(art.y+28), 18.0, rgb(228, 220, 196), 0.9)
-		d.aaEllipseArc(float64(art.x+art.w-42), float64(art.y+28), 22.0, 22.0, -120, 210, 1.1, rgb(76, 134, 126), 0.65)
-		// Layered distant ink & celadon mountain washes along bottom
-		d.aaFillPolygon([]pointF{
-			{float64(art.x), float64(art.y + art.h)},
-			{float64(art.x + 36), float64(art.y + art.h - 34)},
-			{float64(art.x + 78), float64(art.y + art.h - 16)},
-			{float64(art.x + 124), float64(art.y + art.h - 44)},
-			{float64(art.x + art.w), float64(art.y + art.h - 22)},
-			{float64(art.x + art.w), float64(art.y + art.h)},
-		}, rgb(74, 152, 140), 0.45)
-		d.aaFillPolygon([]pointF{
-			{float64(art.x), float64(art.y + art.h)},
-			{float64(art.x + 28), float64(art.y + art.h - 20)},
-			{float64(art.x + 86), float64(art.y + art.h - 32)},
-			{float64(art.x + 140), float64(art.y + art.h - 14)},
-			{float64(art.x + art.w), float64(art.y + art.h - 30)},
-			{float64(art.x + art.w), float64(art.y + art.h)},
-		}, rgb(32, 74, 72), 0.72)
-		// Cinnabar red seal + calligraphic title
-		a.drawThemeLogo(box{art.x + 8, art.y + 10, 26, 26}, 2, rgb(252, 248, 240), rgb(192, 54, 44), rgb(244, 239, 226))
-		d.text(a.ui("祀的画", "SI'S PAINTING"), box{art.x + 40, art.y + 10, 108, 20}, 14, 800, false, rgb(26, 34, 34), dtLeft)
-		d.text(a.ui("丹青渡 · 青绿山水", "INK & CELADON"), box{art.x + 40, art.y + 30, 114, 15}, 10, 650, false, rgb(42, 126, 118), dtLeft)
-
-	case 3:
-		// === 04 可露希尔 · 卫戍协议：规程 Poster (Neon violet CRT + Closure little TV hero) ===
-		d.fill(art, rgb(22, 16, 36))
-		// CRT horizontal scanlines
-		for gy := art.y + 4; gy < art.y+art.h; gy += 5 {
-			d.segment(art.x, gy, art.x+art.w-1, gy, rgb(32, 24, 52))
-		}
-		// Neon magenta / mint cyber bars
-		d.fill(box{art.x + 6, art.y + 6, art.w - 12, 3}, rgb(234, 68, 148))
-		d.fill(box{art.x + 6, art.y + art.h - 7, 56, 3}, rgb(68, 232, 196))
-		// Large Closure little-TV mascot emblem on right
-		a.drawThemeLogo(box{art.x + art.w - 64, art.y + 18, 52, 52}, 3, rgb(244, 238, 252), rgb(234, 68, 148), rgb(22, 16, 36))
-		d.text("CLOSURE", box{art.x + 10, art.y + 16, 110, 20}, 14, 800, true, rgb(68, 232, 196), dtLeft)
-		d.text(a.ui("可露希尔 · 卫戍规程", "STRONGHOLD CRT"), box{art.x + 10, art.y + 38, 116, 16}, 10, 650, false, rgb(244, 238, 252), dtLeft)
-		d.text("SYS // REC ●", box{art.x + 10, art.y + art.h - 22, 92, 14}, 9, 700, true, rgb(234, 68, 148), dtLeft)
-
-	case 4:
-		// === 05 叙拉古人 · 揭幕者们 Poster (Crimson velvet noir + golden spotlight & diamond mask) ===
-		d.fill(art, rgb(20, 14, 16))
-		d.flushAA()
-		// Subtle golden art-deco framing line + dramatic crimson spotlight cone
-		d.border(box{art.x + 6, art.y + 6, art.w - 12, art.h - 12}, rgb(20, 14, 16), rgb(208, 166, 92))
-		d.flushAA()
-		d.aaFillPolygon([]pointF{
-			{float64(art.x + art.w - 18), float64(art.y + 7)},
-			{float64(art.x + art.w - 7), float64(art.y + 7)},
-			{float64(art.x + art.w - 50), float64(art.y + art.h - 7)},
-			{float64(art.x + 56), float64(art.y + art.h - 7)},
-		}, rgb(172, 34, 48), 0.34)
-		a.drawThemeLogo(box{art.x + art.w - 56, art.y + 18, 44, 44}, 4, rgb(238, 228, 210), rgb(172, 34, 48), rgb(20, 14, 16))
-		d.text("SIRACUSA", box{art.x + 12, art.y + 16, 110, 20}, 13, 800, true, rgb(208, 166, 92), dtLeft)
-		d.text(a.ui("叙拉古人 · 揭幕者", "IL SIRACUSANO"), box{art.x + 12, art.y + 38, 114, 16}, 10, 700, false, rgb(238, 228, 210), dtLeft)
-		d.text("ACT I // NOIR", box{art.x + 12, art.y + art.h - 22, 96, 14}, 9, 650, true, rgb(196, 76, 88), dtLeft)
-
-	default:
-		// === 06 卡西米尔 · 长夜临光 Poster (Obsidian skyline + golden knight star + arena neon) ===
-		d.fill(art, rgb(14, 16, 22))
-		d.flushAA()
-		// Diagonal neon arena light beam
-		d.aaFillPolygon([]pointF{
-			{float64(art.x + art.w - 44), float64(art.y)},
-			{float64(art.x + art.w - 20), float64(art.y)},
-			{float64(art.x + 18), float64(art.y + art.h)},
-			{float64(art.x), float64(art.y + art.h)},
-		}, rgb(232, 62, 132), 0.22)
-		// Obsidian night skyline silhouettes at bottom
-		d.fill(box{art.x + 8, art.y + art.h - 18, 18, 18}, rgb(24, 28, 38))
-		d.fill(box{art.x + 30, art.y + art.h - 26, 22, 26}, rgb(22, 26, 36))
-		d.fill(box{art.x + 58, art.y + art.h - 14, 28, 14}, rgb(26, 30, 40))
-		d.fill(box{art.x + 106, art.y + art.h - 22, 20, 22}, rgb(24, 28, 38))
-		// Blazing radiant star logo on right
-		a.drawThemeLogo(box{art.x + art.w - 58, art.y + 16, 48, 48}, 5, rgb(255, 252, 240), rgb(246, 198, 66), rgb(14, 16, 22))
-		d.fill(box{art.x + 10, art.y + 10, 32, 3}, rgb(246, 198, 66))
-		d.text("NEAR LIGHT", box{art.x + 10, art.y + 16, 116, 20}, 13, 800, true, rgb(246, 198, 66), dtLeft)
-		d.text(a.ui("卡西米尔 · 长夜临光", "KAZIMIERZ ARENA"), box{art.x + 10, art.y + 38, 120, 16}, 10, 700, false, rgb(242, 244, 248), dtLeft)
-		d.text("NO.06 // KNIGHT", box{art.x + 10, art.y + art.h - 18, 108, 14}, 9, 650, true, rgb(232, 92, 152), dtLeft)
-	}
-
-	// 3) Subtle translucent protective acrylic case diagonal glass sheen across the cover
-	d.flushAA()
-	d.aaFillPolygon([]pointF{
-		{float64(art.x + 12), float64(art.y)},
-		{float64(art.x + 36), float64(art.y)},
-		{float64(art.x + 6), float64(art.y + art.h)},
-		{float64(art.x), float64(art.y + art.h)},
-	}, rgb(255, 255, 255), 0.11)
-	d.segment(art.x, art.y, art.x+art.w-1, art.y, tint(rt.stroke, faceplate, .45))
-
-	// 4) Bottom action/status strip inside the protective case
-	cta := box{card.x + 12, card.y + card.h - ctaH - 1, card.w - 14, ctaH}
-	if slot < len(tapeCartridges) {
-		ctaInk := rgb(22, 25, 28)
-		if slot == 1 {
-			ctaInk = rgb(255, 255, 255)
-		}
-		d.fill(cta, rt.accent)
-		d.text(a.ui("▶ 点击取出 · 装入主题", "▶ CLICK TO LOAD THEME"), cta, 10, 750, false, ctaInk, dtCenter)
-	} else {
-		pIdx := clamp(slot-len(tapeCartridges), 0, len(tapePreviewCarts)-1)
-		pc := tapePreviewCarts[pIdx]
-		d.border(cta, tint(rt.fill, rt.accent, .22), rt.accent)
-		ctaTxt := rt.txtCol
-		if slot == 2 {
-			ctaTxt = rgb(26, 62, 58)
-		}
-		d.text(a.ui("◆ 敬请期待 · "+pc.RefZH, "◆ COMING SOON · "+pc.RefEN), cta, 9, 700, false, ctaTxt, dtCenter)
 	}
 }
 

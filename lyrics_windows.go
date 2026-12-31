@@ -117,22 +117,22 @@ func (a *application) handleLyricOverlayClick(x, y int) {
 		playTapeSFX(tapeSFXClick)
 		a.tapeNextTrackAction()
 	default:
-		if !a.opened {
-			a.openPanel(true, false)
+		if a.workBusy() {
+			a.blockedWork()
+			return
 		}
-		a.activateNavModule(navDeck, now)
-		a.focusPanel()
+		a.deskModule("deck")
 	}
 	a.lyric.lastKey = ""
 	a.updateLyricOverlay(now)
 }
 
 // updateLyricOverlay positions & renders the crisp 2x-supersampled OLED song/lyric sub-window
-// directly centered 4px beneath Kay's clockPlate, with smooth marquee for long lyric lines.
+// at the bottom of the display with smooth scrolling for long lines.
 func (a *application) updateLyricOverlay(now time.Time) {
-	shouldShow := !a.prefs.HideBuddyLyrics &&
+	shouldShow := (!a.desk.expanded || a.prefs.FixedLyrics) && !a.desk.hideAll && !(a.prefs.FullscreenYield && a.fullscreenPaused) && !a.prefs.HideBuddyLyrics &&
 		a.buddy != 0 &&
-		!a.dock.parked() &&
+
 		!a.tape.ejected &&
 		a.tape.hasAudioFile &&
 		(a.tape.playing || a.tape.audioPaused)
@@ -149,7 +149,6 @@ func (a *application) updateLyricOverlay(now time.Time) {
 		return
 	}
 
-	bounds := windowBounds(a.buddy)
 	mon := windowMonitor(a.buddy)
 	area := workArea(mon)
 	scale := float64(max(a.buddyDPI, 96)) / 96.0
@@ -190,13 +189,8 @@ func (a *application) updateLyricOverlay(now time.Time) {
 	w := int(math.Round(float64(logW) * scale))
 	h := int(math.Round(float64(logH) * scale))
 
-	buddyCX := int(bounds.Left+bounds.Right) / 2
-	x := clamp(buddyCX-w/2, int(area.Left)+6, max(int(area.Left)+6, int(area.Right)-w-6))
-	y := int(bounds.Bottom) + int(math.Round(4.0*scale))
-	if y+h > int(area.Bottom)-4 {
-		y = max(int(area.Top)+4, int(bounds.Top)-h-int(math.Round(4.0*scale)))
-	}
-
+	x := (int(area.Left) + int(area.Right) - w) / 2
+	y := int(area.Bottom) - h - int(12*scale)
 	// Compute smooth marquee scroll step (updated at ~20Hz only when lyric overflows)
 	scrollBucket := 0
 	scrollSec := 0.0

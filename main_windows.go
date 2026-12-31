@@ -4,15 +4,16 @@ import (
 	"errors"
 	"image"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
 )
 
 const (
-	appName     = "刻录终端"
-	appNameEN   = "KayDeck Terminal"
-	appVersion  = "3.6.0"
+	appName   = "刻录终端"
+	appNameEN = "KayDeck Terminal"
+
 	iconAsset   = "APP"
 	buddyClass  = "KaySymbolTerminal.Buddy"
 	panelClass  = "KaySymbolTerminal.Panel"
@@ -21,71 +22,79 @@ const (
 )
 
 type application struct {
-	settingsPage, keysScope                                int
-	dayArt                                                 dayCompanion
-	converting                                             bool
-	convert                                                converterState
+	view              workViewport
+	desk              desktopHost
+	exportDone        chan exportReport
+	strip, inputBound bool
+	quickBitmap       *dib
+	forceSection      string
+	pulseInterval     uintptr
+
+	settingsPage, keysScope int
+
+	converting                                                           bool
+	convert                                                              converterState
 	module, buddy, panel, edit, oldEdit, memoTimeEdit, icon, arrow, hand uintptr
 	changingMemoTime                                                     bool
 	memoEditsState                                                       int
-	taskbarMsg                                             uintptr
-	hotkeyID                                               uintptr
-	tray                                                   trayIcon
-	prefs                                                  preferences
-	catalog                                                *catalog
-	draw                                                   *drawing
-	poses                                                  [poseCount]*image.RGBA
-	companion                                              companionState
-	companionRenderer                                      companionRenderer
-	dock                                                   companionDock
-	edgeArt                                                edgeArt
-	edgeDrawn                                              dockFrame
-	companionClock                                         companionClock
-	buddyDIB                                               *dib
-	buddyClockKey                                          string
-	buddyDPI                                               int
-	started                                                time.Time
-	quit, startupEnabled                                   bool
+	taskbarMsg                                                           uintptr
+	hotkeyID                                                             uintptr
+	tray                                                                 trayIcon
+	prefs                                                                preferences
+	catalog                                                              *catalog
+	draw                                                                 *drawing
+	poses                                                                [poseCount]*image.RGBA
+	companion                                                            companionState
+	companionRenderer                                                    companionRenderer
+	dock                                                                 companionDock
+	edgeArt                                                              edgeArt
+	edgeDrawn                                                            dockFrame
+	companionClock                                                       companionClock
+	buddyDIB                                                             *dib
+	buddyClockKey                                                        string
+	buddyDPI                                                             int
+	started                                                              time.Time
+	quit, startupEnabled                                                 bool
 
 	opened, preview, settings, standby, memoMode, deckMode, composing, changingEdit, recording bool
-	navDrawerMode, navDrawerSlotIdx                                                          int
-	navDrawerTween                                                                           panelTween
-	clickFlashBox                                                                            box
-	clickFlashAt                                                                             time.Time
-	switchTweens                                                                             map[string]panelTween
-	memos                                                                    memoStore
-	alert                                                                    alertToastState
-	lyric                                                                    lyricOverlayState
-	tape                                                                     tapeDeckState
-	synth                                                                    synthState
-	themeTrans                                                               themeTransitionState
-	panelTrans                                                               panelTransitionState
-	category, query, status, shortcutStatus                       string
-	results                                                       []int
-	selected, page, hoverX, hoverY                                int
-	panelScale                                                    float64
-	panelPointer                                                  point
-	panelTilt                                                     panelTilt
-	pickerMotion                                                  pickerMotion
-	panelAnimating, pointerPending                                bool
-	lastAmbient       time.Time
-	lastEditRect      box
-	lastMemoTimeRect  box
-	editNeedsRedraw   bool
-	headerTimer       bool
-	wheel, categoryWheelDelta                                     int
-	target, lastTarget                                            destination
-	pending                                                       *insertion
-	inputSerial                                                   uint32
-	recovery                                                      []string
-	resumeKeys                                                    []deferredKey
-	replayScheduled                                               bool
-	resumeUntil, historySave                                      time.Time
-	shortcutHeld                                                  [256]bool
-	recordingAction                                               string
-	shortcutConflict                                              bool
-	lastTopmostCheck                                              time.Time
-	fullscreenPaused, manualTopOverride                           bool
+	navDrawerMode, navDrawerSlotIdx                                                            int
+	navDrawerTween                                                                             panelTween
+	clickFlashBox                                                                              box
+	clickFlashAt                                                                               time.Time
+	switchTweens                                                                               map[string]panelTween
+	memos                                                                                      memoStore
+	alert                                                                                      alertToastState
+	lyric                                                                                      lyricOverlayState
+	tape                                                                                       tapeDeckState
+	synth                                                                                      synthState
+	themeTrans                                                                                 themeTransitionState
+	panelTrans                                                                                 panelTransitionState
+	category, query, status, shortcutStatus                                                    string
+	results                                                                                    []int
+	selected, page, hoverX, hoverY                                                             int
+	panelScale                                                                                 float64
+	panelPointer                                                                               point
+	panelTilt                                                                                  panelTilt
+	pickerMotion                                                                               pickerMotion
+	panelAnimating, pointerPending                                                             bool
+	lastAmbient                                                                                time.Time
+	lastEditRect                                                                               box
+	lastMemoTimeRect                                                                           box
+	editNeedsRedraw                                                                            bool
+	headerTimer                                                                                bool
+	wheel, categoryWheelDelta                                                                  int
+	target, lastTarget                                                                         destination
+	pending                                                                                    *insertion
+	inputSerial                                                                                uint32
+	recovery                                                                                   []string
+	resumeKeys                                                                                 []deferredKey
+	replayScheduled                                                                            bool
+	resumeUntil, historySave                                                                   time.Time
+	shortcutHeld                                                                               [256]bool
+	recordingAction                                                                            string
+	shortcutConflict                                                                           bool
+	lastTopmostCheck                                                                           time.Time
+	fullscreenPaused, manualTopOverride                                                        bool
 
 	inside, pickerHover, inhibitHover, dragging, pressed bool
 	pointerStart, windowStart                            point
@@ -105,7 +114,11 @@ func main() {
 	}
 	if last == syscall.Errno(183) {
 		if running := call(findWindow, uintptr(unsafe.Pointer(textPointer(buddyClass))), 0); running != 0 {
-			call(postMessage, running, wmReopen, 0, 0)
+			if strings.Contains(windowText(running), appVersion) {
+				call(postMessage, running, wmReopen, 0, 0)
+			} else {
+				tell(0, appName, "请先从托盘退出旧版刻录终端。 / Quit the previous version from its tray first.")
+			}
 		}
 		return
 	}
@@ -118,28 +131,13 @@ func main() {
 	applyPaletteByID(app.prefs.Theme)
 	app.tape = newTapeDeckState(app.prefs.Theme)
 	app.synth = newSynthState()
-	app.synth.applyThemeProfile(app.prefs.Theme)
+	// END-01 is the sole runtime profile.
 	catalog, err := loadCatalog()
 	if err != nil {
 		tell(0, app.title(), app.ui("加载符号库失败。", "Could not load the symbol catalog.")+"\n"+err.Error())
 		return
 	}
-	poses, err := loadCompanionPoses()
-	if err != nil {
-		tell(0, app.title(), app.ui("加载桌面伙伴失败。", "Could not load the desktop companion.")+"\n"+err.Error())
-		return
-	}
-	app.dayArt, err = loadDayCompanion()
-	if err != nil {
-		tell(0, app.title(), err.Error())
-		return
-	}
-	edge, err := loadEdgeArt()
-	if err != nil {
-		tell(0, app.title(), app.ui("加载贴边素材失败。", "Could not load the edge artwork.")+"\n"+err.Error())
-		return
-	}
-	app.catalog, app.poses, app.edgeArt, app.draw = catalog, poses, edge, newDrawing()
+	app.catalog, app.draw = catalog, newDrawing()
 	if dayMode {
 		app.draw.prepareDial()
 	}
@@ -174,9 +172,9 @@ func (a *application) initialize() error {
 		!a.register(lyricClass, syscall.NewCallback(lyricProcedure)) {
 		return errors.New(a.ui("创建 Windows 窗口类失败", "Could not register the Windows window classes."))
 	}
-	a.buddy = a.create(buddyClass, a.title(), a.buddyExStyle(), wsPopup, 0, 0)
+	a.buddy = a.create(buddyClass, a.title(), wsExToolWindow|wsExNoActivate, wsPopup, 0, 0)
 	if a.buddy == 0 {
-		return errors.New(a.ui("创建桌面伙伴失败", "Could not create the desktop companion."))
+		return errors.New(a.ui("创建消息窗口失败", "Could not create the message window."))
 	}
 	a.taskbarMsg = call(registerWindowMsg, uintptr(unsafe.Pointer(textPointer("TaskbarCreated"))))
 	a.tray = trayIcon{
@@ -188,10 +186,13 @@ func (a *application) initialize() error {
 	a.bindShortcut(a.prefs.Shortcut)
 
 	a.positionBuddy()
-	a.updateBuddy(time.Now())
-	call(showWindow, a.buddy, swShowNoActivate)
+	if err := a.createDesktop(); err != nil {
+		return err
+	}
+	a.applyBuddyMode()
 	a.companionClock.start(a.buddy)
-	call(setTimer, a.buddy, 1, 30, 0)
+	a.pulseInterval = 40
+	call(setTimer, a.buddy, 1, a.pulseInterval, 0)
 	return nil
 }
 
@@ -208,20 +209,26 @@ func (a *application) create(class, title string, exStyle, style, parent, id uin
 		style, 0, 0, 1, 1, parent, id, a.module, 0)
 }
 
-var searchProcedure = syscall.NewCallback(editProcedure)
+var searchProcedure uintptr
+
+func init() { searchProcedure = syscall.NewCallback(editProcedure) }
 
 func (a *application) createPanel() bool {
-	a.panel = a.create(panelClass, a.panelTitle(), a.panelExStyle(), wsPopup|wsClipChildren, 0, 0)
+	if a.strip {
+		a.panel = a.create(panelClass, a.title()+a.ui(" / 快捷输入", " / Quick input"), a.panelExStyle(), wsPopup|wsClipChildren, 0, 0)
+	} else {
+		a.panel = a.desk.board
+	}
 	if a.panel == 0 {
 		return false
 	}
 	if dragAcceptFiles.Find() == nil {
 		call(dragAcceptFiles, a.panel, 1)
 	}
-	a.edit = a.create("EDIT", "", 0, wsChild|wsVisible|esAutoHScroll, a.panel, 10)
+	a.edit = a.create("EDIT", "", 0, wsChild|esAutoHScroll, a.panel, 10)
 	if a.edit == 0 {
 		a.releaseAlertWindow()
-	a.destroyPanel()
+		a.destroyPanel()
 		return false
 	}
 	a.oldEdit = call(setWindowLong, a.edit, signed(-4), searchProcedure)
@@ -235,8 +242,20 @@ func (a *application) createPanel() bool {
 }
 
 func (a *application) destroyPanel() {
+	a.strip = false
+	a.inputBound = false
+	a.quickBitmap.release()
+	a.quickBitmap = nil
 	if a.panel != 0 {
-		call(destroyWindow, a.panel)
+		if a.inWork() {
+			for _, win := range []uintptr{a.edit, a.memoTimeEdit, a.convert.input, a.convert.output} {
+				if win != 0 {
+					call(destroyWindow, win)
+				}
+			}
+		} else {
+			call(destroyWindow, a.panel)
+		}
 		a.panel, a.edit, a.oldEdit, a.memoTimeEdit = 0, 0, 0, 0
 		a.lastEditRect, a.lastMemoTimeRect, a.editNeedsRedraw = box{}, box{}, false
 		a.convert.input, a.convert.output, a.convert.prevInput = 0, 0, 0
@@ -305,10 +324,7 @@ func (a *application) enforceTopmost(force bool) {
 	if want {
 		order = signed(-1)
 	}
-	if a.buddy != 0 && (force || isWindowTopmost(a.buddy) != want) {
-		call(setWindowPos, a.buddy, order, 0, 0, 0, 0, swpNoActivate|swpNoMove|swpNoSize)
-	}
-	if a.opened && a.panel != 0 && (force || isWindowTopmost(a.panel) != want) {
+	if a.opened && a.strip && a.panel != 0 && (force || isWindowTopmost(a.panel) != want) {
 		call(setWindowPos, a.panel, order, 0, 0, 0, 0, swpNoActivate|swpNoMove|swpNoSize)
 	}
 	if a.lyric.visible && a.lyric.window != 0 && (force || isWindowTopmost(a.lyric.window) != want) {
@@ -326,12 +342,13 @@ func (a *application) showTrayMenu() {
 	add := func(flags uintptr, id uintptr, label string) {
 		call(appendMenu, menu, flags, id, uintptr(unsafe.Pointer(textPointer(label))))
 	}
-	openLabel := a.ui("打开符号面板", "Open panel")
+	openLabel := a.ui("进入符号输入", "Open symbols")
 	if a.opened {
-		openLabel = a.ui("收起符号面板", "Close panel")
+		openLabel = a.ui("返回桌面", "Return to desktop")
 	}
+	a.addDeskEntries(menu)
 	add(mfString, idTrayOpen, openLabel)
-	add(mfString, idTrayReTop, a.ui("重新置顶", "Restore on top"))
+	add(mfString, idTrayReTop, a.ui("快捷条与歌词置顶", "Pin input strip and lyrics"))
 	fsFlags := uintptr(mfString)
 	if a.prefs.FullscreenYield {
 		fsFlags |= mfChecked
@@ -346,14 +363,22 @@ func (a *application) showTrayMenu() {
 	call(postMessage, a.buddy, 0, 0, 0)
 	switch cmd {
 	case idTrayOpen:
-		a.togglePanel()
+		if a.workBusy() {
+			a.blockedWork()
+		} else if a.opened {
+			a.hidePanel()
+		} else {
+			a.deskModule("symbols")
+		}
 	case idTrayReTop:
 		a.prefs.Topmost = true
 		a.manualTopOverride = true
+		a.checkYield(true)
 		a.prefs.save()
 		a.enforceTopmost(true)
 	case idTrayFullscreen:
 		a.prefs.FullscreenYield = !a.prefs.FullscreenYield
+		a.checkYield(true)
 		a.manualTopOverride = false
 		a.prefs.save()
 		a.enforceTopmost(true)
@@ -361,11 +386,20 @@ func (a *application) showTrayMenu() {
 		a.showSettings()
 	case idTrayQuit:
 		call(postMessage, a.buddy, wmClose, 0, 0)
+	default:
+		a.handleDeskMenu(cmd)
 	}
 }
 
 func (a *application) release() {
+	if a.desk.shell.registered {
+		call(unregisterHotKey, a.buddy, shellHotkey)
+	}
 	a.companionClock.close()
+	a.opened = false
+	a.destroyPanel()
+	a.desk.dispose()
+	a.releaseAlertWindow()
 	a.stopInsertion()
 	if !a.historySave.IsZero() {
 		a.prefs.save()
@@ -378,7 +412,6 @@ func (a *application) release() {
 		call(shellNotify, 2, uintptr(unsafe.Pointer(&a.tray)))
 	}
 	a.releaseLyricWindow()
-	a.destroyPanel()
 	if a.buddy != 0 && call(isWindow, a.buddy) != 0 {
 		call(destroyWindow, a.buddy)
 	}
@@ -418,8 +451,8 @@ func buddyProcedure(window, msg, w, l uintptr) uintptr {
 	case wmBuddyFrame:
 		if !a.quit {
 			now := time.Now()
-			a.updateBuddy(now)
 			a.advanceAlertToast(now)
+			a.advanceSurface(now)
 			a.advancePanel(now)
 			a.updateLyricOverlay(now)
 		}
@@ -437,6 +470,10 @@ func buddyProcedure(window, msg, w, l uintptr) uintptr {
 		}
 		return 0
 	case wmHotkey:
+		if w == shellHotkey {
+			a.toggleSurface()
+			return 0
+		}
 		if w == a.hotkeyID {
 			if a.recording {
 				a.applyShortcut(a.prefs.Shortcut)
@@ -446,87 +483,20 @@ func buddyProcedure(window, msg, w, l uintptr) uintptr {
 		}
 		return 0
 	case wmReopen:
-		a.togglePanel()
+		a.handleDeskMenu(deskOpen)
 		return 0
 	case wmTray:
 		switch l {
 		case wmLButtonUp:
-			if a.opened {
-				a.hidePanel()
-			} else {
-				a.openPanel(true, true)
-			}
+			a.toggleSurface()
 		case wmRButtonUp:
 			a.showTrayMenu()
 		}
 		return 0
-	case wmLButtonDown:
-		a.pointerStart = cursorPosition()
-		bounds := windowBounds(a.buddy)
-		a.windowStart = point{bounds.Left, bounds.Top}
-		a.pressed = true
-		if !a.dock.parked() {
-			a.dock.holdIdle = false
-			a.companion.press(time.Now())
+	case wmDPIChanged, wmDisplayChange:
+		if a.desk.board != 0 {
+			a.updateLyricOverlay(time.Now())
 		}
-		call(setCapture, window)
-		return 0
-	case wmMouseMove:
-		a.moveBuddy()
-		return 0
-	case wmLButtonUp:
-		if a.pressed {
-			dragged := a.dragging
-			a.pressed, a.dragging = false, false
-			call(releaseCapture)
-			if dragged {
-				bounds := windowBounds(a.buddy)
-				a.prefs.Positioned, a.prefs.X, a.prefs.Y = true, int(bounds.Left), int(bounds.Top)
-				a.prefs.save()
-				if a.opened {
-					a.layoutPanel()
-				}
-				a.enforceTopmost(true)
-			} else if a.dock.parked() {
-				a.dock.reveal(time.Now(), false)
-				a.inhibitHover = true
-				a.companion.reaction = 0
-			} else if a.opened && a.preview {
-				a.focusPanel()
-			} else {
-				a.togglePanel()
-			}
-		}
-		return 0
-	case wmCaptureChanged, wmCancelMode:
-		a.dragging, a.pressed = false, false
-	case wmRButtonUp:
-		a.showSettings()
-		return 0
-	case wmActivateApp:
-		a.enforceTopmost(false)
-		return 0
-	case wmDPIChanged:
-		if !a.dragging {
-			a.dock = companionDock{}
-			a.positionBuddy()
-			if a.opened {
-				a.layoutPanel()
-			}
-			a.enforceTopmost(true)
-		}
-		return 0
-	case wmDisplayChange:
-		a.dock = companionDock{}
-		a.positionBuddy()
-		if a.opened {
-			a.layoutPanel()
-		}
-		if a.tray.Window != 0 {
-			a.tray.Icon = a.notificationIcon()
-			call(shellNotify, 1, uintptr(unsafe.Pointer(&a.tray)))
-		}
-		a.enforceTopmost(true)
 		return 0
 	case wmClose:
 		a.quit = true
@@ -539,95 +509,27 @@ func buddyProcedure(window, msg, w, l uintptr) uintptr {
 	return call(defWindow, window, msg, w, l)
 }
 
+// Keep the invisible message recipient on the active display. It has no artwork or inputs.
 func (a *application) positionBuddy() {
 	if a.buddy == 0 {
 		return
 	}
-	where := cursorPosition()
-	if a.prefs.Positioned {
-		where = point{int32(a.prefs.X + buddyWidth/2), int32(a.prefs.Y + buddyHeight/2)}
+	m := monitorForPoint(cursorPosition())
+	if a.desk.expanded {
+		m = windowMonitor(a.desk.board)
 	}
-	area := workArea(monitorForPoint(where))
-	a.buddyDPI = monitorDPI(monitorForPoint(where))
-	width, height := a.buddyPixels()
-	x := int(area.Right) - width - 16
-	y := int(area.Bottom) - height - 30
-	if a.prefs.Positioned {
-		x = clamp(a.prefs.X, int(area.Left), int(area.Right)-width)
-		y = clamp(a.prefs.Y, int(area.Top), int(area.Bottom)-height)
-	}
-	call(setWindowPos, a.buddy, a.zOrder(), signed(x), signed(y), uintptr(width), uintptr(height), swpNoActivate)
-	a.updateLyricOverlay(time.Now())
+	area := workArea(m)
+	a.buddyDPI = monitorDPI(m)
+	call(setWindowPos, a.buddy, 0, signed(int(area.Left)), signed(int(area.Top)), 1, 1, swpNoActivate|swpNoZOrder)
 }
-
-func (a *application) buddyPixels() (int, int) {
-	return buddyWidth * max(a.buddyDPI, 96) / 96, buddyHeight * max(a.buddyDPI, 96) / 96
-}
-
-func (a *application) moveBuddy() {
-	if !a.pressed {
-		return
-	}
-	where := cursorPosition()
-	dx, dy := int(where.X-a.pointerStart.X), int(where.Y-a.pointerStart.Y)
-	dragThreshold := max(5, 5*max(a.buddyDPI, 96)/96)
-	if !a.dragging && (absolute(dx) >= dragThreshold || absolute(dy) >= dragThreshold) {
-		a.dragging = true
-		a.dock.reveal(time.Now(), true)
-		a.companion.lastDrag, a.companion.pressedAt = time.Time{}, time.Time{}
-		if a.preview {
-			a.hidePanel()
-		}
-	}
-	if !a.dragging {
-		return
-	}
-	monitor := monitorForPoint(where)
-	a.buddyDPI = monitorDPI(monitor)
-	width, height := a.buddyPixels()
-	area := workArea(monitor)
-	x := clamp(int(a.windowStart.X)+dx, int(area.Left), int(area.Right)-width)
-	y := clamp(int(a.windowStart.Y)+dy, int(area.Top), int(area.Bottom)-height)
-	before := windowBounds(a.buddy)
-	dpiScale := float64(max(a.buddyDPI, 96)) / 96
-	a.companion.drag(float64(x-int(before.Left))/dpiScale, float64(y-int(before.Top))/dpiScale, time.Now())
-	call(setWindowPos, a.buddy, a.zOrder(), signed(x), signed(y), uintptr(width), uintptr(height), swpNoActivate)
-}
-
+func (a *application) buddyPixels() (int, int) { return 1, 1 }
 func (a *application) layoutPanel() {
-	anchor := windowBounds(a.buddy)
-	monitor := windowMonitor(a.buddy)
-	area := workArea(monitor)
-	a.panelScale = min(float64(monitorDPI(monitor))/96,
-		float64(area.Right-area.Left-10)/panelWidth, float64(area.Bottom-area.Top-10)/panelHeight)
-	a.draw.resize(a.panelScale)
-	d := a.draw
-	width, height := d.px(panelWidth), d.px(panelHeight)
-	x, y := panelPosition(box{int(area.Left), int(area.Top), int(area.Right - area.Left), int(area.Bottom - area.Top)},
-		box{int(anchor.Left), int(anchor.Top), int(anchor.Right - anchor.Left), int(anchor.Bottom - anchor.Top)},
-		width, height, d.px(8))
-	call(setWindowPos, a.panel, a.zOrder(), signed(x), signed(y), uintptr(width), uintptr(height), swpNoActivate)
-
-	points := panelContour()
-	for i, p := range points {
-		points[i] = point{int32(d.px(int(p.X))), int32(d.px(int(p.Y)))}
+	if a.strip {
+		a.fitStrip()
+		return
 	}
-	region := call(createPolygonRgn, uintptr(unsafe.Pointer(&points[0])), uintptr(len(points)), 1)
-	if call(setWindowRgn, a.panel, region, 1) == 0 {
-		call(deleteObject, region)
-	}
-	a.panelTilt = panelTilt{}
-	if a.followsPointer() {
-		a.panelTilt = a.pickerMotion.pointerTilt(time.Now())
-	}
-	a.positionSearchEdit()
-	call(sendMessage, a.edit, wmSetFont, d.font(16, 400, false), 1)
-	if a.memoTimeEdit != 0 {
-		call(sendMessage, a.memoTimeEdit, wmSetFont, d.font(15, 600, true), 1)
-	}
-	a.formatEditors(true)
+	a.fitWork()
 }
-
 func (a *application) tick(now time.Time) {
 	if a.quit {
 		return
@@ -639,73 +541,67 @@ func (a *application) tick(now time.Time) {
 	if len(a.resumeKeys) != 0 && !now.Before(a.resumeUntil) {
 		a.resumeKeys = nil
 	}
-	if !a.opened {
+	a.collectIndex()
+	a.refreshDesk(now, false)
+	a.idlePacing()
+	a.pollExport(now)
+	if !a.opened && !a.desk.hideAll {
 		a.captureDestination(call(getForegroundWindow), false)
 	}
 	if a.lastTopmostCheck.IsZero() || now.Sub(a.lastTopmostCheck) >= time.Second {
 		a.lastTopmostCheck = now
-		fs := isForegroundFullscreen(a.buddy, a.panel)
+		fs := call(getForegroundWindow) != a.desk.board && isForegroundFullscreen(a.buddy, a.panel)
 		if !fs {
 			a.manualTopOverride = false
 		}
 		changed := fs != a.fullscreenPaused
 		a.fullscreenPaused = fs
 		a.enforceTopmost(changed)
+		a.checkYield(changed)
+	}
+	if a.inputBound && a.pending == nil && a.target.window != 0 {
+		fg := call(getForegroundWindow)
+		if fg != 0 && fg != a.panel && fg != a.target.window {
+			a.target = destination{}
+			a.status = a.ui("已切换窗口，暂停发送。请重新呼出或复制。", "Window changed · reopen or copy")
+			a.redraw()
+		}
 	}
 	a.advanceConversion(now)
 	a.pollMemoReminders(now)
 	a.pollShortcut()
 	position := cursorPosition()
-	buddyBounds := windowBounds(a.buddy)
-	overBuddy := buddyBounds.contains(position) && a.buddyHit(position, buddyBounds)
-	if overBuddy != a.inside {
-		a.inside = overBuddy
-		a.hoverSince = now
-	}
-	if !overBuddy {
-		a.inhibitHover = false
-	}
-	a.updateDock(now, position, buddyBounds, overBuddy)
-	if a.prefs.OpenOnHover && !a.dock.parked() && !a.dock.holdIdle && !a.opened && overBuddy && !a.inhibitHover &&
-		!a.pressed && !a.dragging && a.pending == nil && now.Sub(a.hoverSince) >= 270*time.Millisecond {
-		a.openPanel(false, false)
-	}
-
 	a.pickerHover = a.opened && windowBounds(a.panel).contains(position)
 	if a.opened {
-		overPanel := a.pickerHover
-		if overPanel {
+		if a.pickerHover {
 			call(screenToClient, a.panel, uintptr(unsafe.Pointer(&position)))
-			a.trackPanelPointer(position, now)
-		} else {
-			a.trackPanelPointer(point{-1, -1}, now)
-		}
-		if a.preview {
-			if overPanel || overBuddy {
-				a.outsideSince = time.Time{}
-			} else if a.outsideSince.IsZero() {
-				a.outsideSince = now
-			} else if now.Sub(a.outsideSince) >= 430*time.Millisecond {
-				a.hidePanel()
+			if a.inWork() {
+				a.pickerHover = a.view.inside(int(position.X), int(position.Y))
 			}
 		}
+		if !a.pickerHover {
+			position = point{-1, -1}
+		}
+		a.trackPanelPointer(position, now)
 	}
 }
-
 func (a *application) advancePanel(now time.Time) {
 	if a.memos.timer.running {
 		a.stepMemoTimer(now)
 	}
 	a.stepTapeDeck(now)
+	if a.strip || a.desk.hideAll || (a.inWork() && (call(isIconic, a.panel) != 0 || a.prefs.FullscreenYield && a.fullscreenPaused && call(getForegroundWindow) != a.panel)) {
+		return
+	}
 	if !a.opened {
 		return
 	}
 	running := a.panelTrans.active || a.navDrawerTween.active(now) || a.clickFlashActive(now) || a.switchTweensActive(now) ||
-		a.tapeDeckAnimating(now) || a.memos.animating(now, a.prefs.ReduceMotion) || a.converting && now.Sub(a.convert.copied) < tileFlashDuration || a.pickerMotion.pointerX.active(now) || a.pickerMotion.pointerY.active(now) ||
+		a.tapeDeckAnimating(now) || (a.memoMode && !a.settings && !a.prefs.ReduceMotion && a.memos.animating(now, false)) || a.converting && now.Sub(a.convert.copied) < tileFlashDuration || a.pickerMotion.pointerX.active(now) || a.pickerMotion.pointerY.active(now) ||
 		a.pickerMotion.tilesAnimating(now, a.prefs.ReduceMotion) ||
 		!a.prefs.ReduceMotion && a.pickerMotion.active(now)
 	a.syncHeaderTimer(now)
-	ambientTick := !a.prefs.ReduceMotion && !a.settings && !a.standby && now.Sub(a.lastAmbient) >= 48*time.Millisecond
+	ambientTick := a.ambientDue(now)
 	if running || a.panelAnimating || a.pointerPending || ambientTick {
 		a.pointerPending = false
 		a.requestFrame()
@@ -714,17 +610,44 @@ func (a *application) advancePanel(now time.Time) {
 }
 
 func (a *application) usePanelShortcut() {
+	if a.opened && a.strip && call(isWindowVisible, a.panel) == 0 {
+		a.desk.hideAll = false
+		call(showWindow, a.panel, swShow)
+		a.applyBuddyMode()
+		a.arrangeDesk(false, false)
+		a.activatePicker()
+		return
+	}
+	if a.inWork() && a.workBusy() {
+		a.blockedWork()
+		return
+	}
+	if a.inWork() && call(getForegroundWindow) != a.desk.board && a.pending == nil {
+		a.hidePanel()
+	}
+	if !a.opened && a.desk.expanded && call(getForegroundWindow) == a.desk.board {
+		a.deskModule("symbols")
+		return
+	}
 	if !a.opened {
+		a.forceSection = launchSymbol
+		a.strip = true
 		a.openPanel(true, false)
+		a.forceSection = ""
+	} else if a.pending == nil && (a.memoMode || a.deckMode || a.settings || a.converting) {
+		if a.memos.rightView == memoViewCompose || a.memos.dailyEditOpen || a.convert.ime {
+			a.focusPanel()
+			return
+		}
+		a.activateNavModule(navSymbol, time.Now())
+		a.focusPanel()
 	} else if a.pending == nil && call(getForegroundWindow) != a.panel {
 		a.focusPanel()
 	} else {
 		a.hidePanel()
 		return
 	}
-	if a.opened && a.prefs.EdgeHide {
-		a.dock.showForPanel(time.Now())
-	}
+
 }
 
 func (a *application) togglePanel() {
@@ -735,28 +658,30 @@ func (a *application) togglePanel() {
 	}
 }
 
-func (a *application) showSettings() {
-	if a.pending != nil {
-		return
-	}
-	if !a.opened {
-		a.openPanel(true, false)
-	}
-	if a.opened {
-		a.changeSettings(true)
-		a.focusPanel()
-	}
-}
+func (a *application) showSettings() { a.deskModule("settings") }
 
 func (a *application) openPanel(activate, fromTray bool) {
+	if !a.strip {
+		h := &a.desk
+		if !h.expanded || h.hideAll || call(isIconic, h.board) != 0 {
+			h.hideAll = false
+
+			a.arrangeDesk(true, true)
+		}
+	}
 	if !a.createPanel() {
+		a.strip = false
 		a.inhibitHover = true
 		tell(a.buddy, a.title(), a.ui("创建符号面板失败", "Could not open the symbol panel."))
 		return
 	}
 	a.target = destination{}
 	a.captureDestination(call(getForegroundWindow), fromTray)
+	a.inputBound = a.strip
 	initSec := a.prefs.initialSection()
+	if a.forceSection != "" {
+		initSec = a.forceSection
+	}
 	openMemo := initSec == launchMemo
 	openDeck := initSec == launchDeck
 	a.opened, a.preview, a.settings, a.standby, a.converting, a.memoMode, a.deckMode = true, !activate, false, false, false, openMemo, openDeck
@@ -801,7 +726,15 @@ func (a *application) openPanel(activate, fromTray bool) {
 		}
 	}
 	a.showFields()
-	call(setLayeredAlpha, a.panel, 0, 255, 2)
+	a.companionClock.fps.Store(60)
+	if a.desk.switching && a.inWork() {
+		return
+	}
+	if a.strip {
+		call(setLayeredAlpha, a.panel, 0, 255, 2)
+	} else {
+		a.refreshWork()
+	}
 	showMode := uintptr(swShowNoActivate)
 	if activate {
 		showMode = swShow
@@ -835,6 +768,8 @@ func (a *application) activatePicker() {
 }
 
 func (a *application) hidePanel() {
+	embedded := a.inWork()
+	a.desk.editFromDesk = false
 	if a.opened {
 		if !a.settings && !a.standby && !a.converting {
 			sec := launchSymbol
@@ -851,9 +786,9 @@ func (a *application) hidePanel() {
 		a.opened = false
 		a.inhibitHover = true
 		a.preview, a.standby, a.memoMode, a.deckMode, a.composing, a.recording = false, false, false, false, false, false
-	a.navDrawerMode = navDrawerClosed
-	a.navDrawerTween.jump(0)
-	a.panelTrans.active = false
+		a.navDrawerMode = navDrawerClosed
+		a.navDrawerTween.jump(0)
+		a.panelTrans.active = false
 		a.memos.rightView = memoViewList
 		a.memos.worldAddOpen = false
 		a.memos.dailyEditOpen = false
@@ -870,18 +805,14 @@ func (a *application) hidePanel() {
 		a.resumeKeys = nil
 		a.panelAnimating, a.pointerPending = false, false
 		a.destroyPanel()
-		a.dock.closePanel(time.Now())
+
+		if embedded {
+			a.cancelWorkDrag()
+			if call(getForegroundWindow) == a.desk.board {
+				call(setFocus, a.desk.board)
+			}
+			a.refreshWork()
+		}
 		a.enforceTopmost(false)
 	}
-}
-
-func clamp(value, low, high int) int {
-	return min(max(value, low), max(low, high))
-}
-
-func absolute(value int) int {
-	if value < 0 {
-		return -value
-	}
-	return value
 }

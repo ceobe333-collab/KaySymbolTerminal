@@ -52,7 +52,7 @@ func isShellSurface(window uintptr) bool {
 }
 
 func (a *application) captureDestination(top uintptr, fromTray bool) {
-	if top == 0 || top == a.panel || top == a.buddy {
+	if a.inputBound || top == 0 || top == a.panel || top == a.buddy {
 		return
 	}
 	if isShellSurface(top) {
@@ -177,7 +177,10 @@ func (a *application) choose(index int, copyOnly bool) {
 	}
 	a.preview = false
 	glyph := a.catalog.items[index].Glyph
-	if copyOnly {
+	if copyOnly || a.copyMode() {
+		if a.inWork() {
+			a.pickerMotion.flashTile(time.Now(), a.selected)
+		}
 		a.copyGlyphs([]string{glyph})
 		return
 	}
@@ -189,6 +192,12 @@ func (a *application) choose(index int, copyOnly bool) {
 		return
 	}
 	foreground := call(getForegroundWindow)
+	if a.inputBound && (!a.target.exists() || (foreground != a.panel && foreground != a.target.window)) {
+		a.target = destination{}
+		a.preserveOutput([]string{glyph}, a.ui("未连接原窗口", "No original target"), now)
+		a.redraw()
+		return
+	}
 	a.captureDestination(foreground, false)
 	a.startInsertion([]string{glyph}, foreground, now)
 }
@@ -453,12 +462,15 @@ func (a *application) copySymbol(index int) {
 	a.copyGlyphs([]string{a.catalog.items[index].Glyph})
 }
 
-func (a *application) copyGlyphs(glyphs []string) {
-	if writeClipboard(a.buddy, strings.Join(glyphs, "")) {
+func (a *application) copyMode() bool { return a.inWork() && !a.inputBound && a.target.window == 0 }
+func (a *application) copyGlyphs(glyphs []string) bool {
+	ok := writeClipboard(a.buddy, strings.Join(glyphs, ""))
+	if ok {
 		a.rememberOutput(glyphs, time.Now(), companionCopied)
 		a.status = a.ui("已复制 · Ctrl+V 粘贴", "Copied · Ctrl+V to paste")
 	} else {
 		a.status = a.ui("剪贴板正忙 · 请重试", "Clipboard is busy · try again")
 	}
 	a.redraw()
+	return ok
 }

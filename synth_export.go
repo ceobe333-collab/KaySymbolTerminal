@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"math"
@@ -17,21 +16,21 @@ type synthRecEvent struct {
 }
 
 type sideBLoop struct {
-	ID       string                                      `json:"id"`
-	Title    string                                      `json:"title"`
-	ThemeID  string                                      `json:"theme_id,omitempty"`
-	DurSec   int                                         `json:"dur_sec"`
-	BPM      int                                         `json:"bpm"`
-	Pattern  int                                         `json:"pattern"`
-	Knobs    [synthKnobCount]float64                     `json:"knobs,omitempty"`
-	Grid     [synthSeqTracks][synthSeqSteps]uint8        `json:"grid,omitempty"`
-	HasGrid  bool                                        `json:"has_grid,omitempty"`
-	Events   []synthRecEvent                             `json:"events,omitempty"`
+	ID      string                               `json:"id"`
+	Title   string                               `json:"title"`
+	ThemeID string                               `json:"theme_id,omitempty"`
+	DurSec  int                                  `json:"dur_sec"`
+	BPM     int                                  `json:"bpm"`
+	Pattern int                                  `json:"pattern"`
+	Knobs   [synthKnobCount]float64              `json:"knobs,omitempty"`
+	Grid    [synthSeqTracks][synthSeqSteps]uint8 `json:"grid,omitempty"`
+	HasGrid bool                                 `json:"has_grid,omitempty"`
+	Events  []synthRecEvent                      `json:"events,omitempty"`
 }
 
 func synthRecordingsPath() string {
 	if cfg, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(cfg, "KayDeckTerminal", "synth_recordings.json")
+		return filepath.Join(cfg, previewDir, "synth_recordings.json")
 	}
 	return ""
 }
@@ -70,21 +69,7 @@ func loadSynthRecordings() []sideBLoop {
 
 func saveSynthRecordings(list []sideBLoop) {
 	path := synthRecordingsPath()
-	if path == "" || os.MkdirAll(filepath.Dir(path), 0700) != nil {
-		return
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "synth-rec-*.tmp")
-	if err != nil {
-		return
-	}
-	defer os.Remove(tmp.Name())
-	enc := json.NewEncoder(tmp)
-	enc.SetIndent("", "  ")
-	err = enc.Encode(list)
-	closeErr := tmp.Close()
-	if err == nil && closeErr == nil {
-		_ = os.Rename(tmp.Name(), path)
-	}
+	saveDocument(path, list)
 }
 
 // mixSynthVoiceStereo renders one musical note/hit into stereo float64 buffers at sample offset startIdx.
@@ -432,304 +417,4 @@ func encodeStereoWAV(left, right []float64, sr int) []byte {
 		binary.LittleEndian.PutUint16(wav[46+i*4:48+i*4], uint16(int16(r*32767.0)))
 	}
 	return wav
-}
-
-// ==============================================================================
-// Built-in Zero-Dependency ISO/IEC 11172-3 MPEG-1 Layer II (320 kbps Stereo, 44.1 kHz)
-// + ID3v2.3 Metadata Encoder — decodes natively in Windows Media Player, MCI, VLC, etc.
-// ==============================================================================
-var (
-	pqmfInitDone bool
-	pqmfC        [512]float64
-	pqmfM        [32][64]float64
-	mpegSF       [63]float64
-)
-
-func besselI0(x float64) float64 {
-	sum, term := 1.0, 1.0
-	y := (x * 0.5) * (x * 0.5)
-	for k := 1; k <= 20; k++ {
-		term *= y / float64(k*k)
-		sum += term
-		if term < 1e-12*sum {
-			break
-		}
-	}
-	return sum
-}
-
-func initMPEGTables() {
-	if pqmfInitDone {
-		return
-	}
-	pqmfInitDone = true
-	for i := 0; i < 63; i++ {
-		mpegSF[i] = math.Pow(2.0, float64(3-i)/3.0)
-	}
-	for k := 0; k < 32; k++ {
-		for i := 0; i < 64; i++ {
-			pqmfM[k][i] = math.Cos(float64((2*k+1)*(i-16)) * math.Pi / 64.0)
-		}
-	}
-	// 512-tap Kaiser-sinc PQMF prototype (fc=1.12/64, beta=7.5 -> 57.1 dB reconstruction SNR)
-	const beta = 7.5
-	invI0 := 1.0 / besselI0(beta)
-	var h [512]float64
-	for n := 1; n < 512; n++ {
-		u := float64(n-256) * (1.120 / 64.0)
-		sinc := 1.0
-		if math.Abs(u) > 1e-12 {
-			sinc = math.Sin(math.Pi*u) / (math.Pi * u)
-		}
-		r := (float64(n) - 255.5) / 255.5
-		arg := 1.0 - r*r
-		if arg < 0 {
-			arg = 0
-		}
-		win := besselI0(beta*math.Sqrt(arg)) * invI0
-		h[n] = sinc * win
-	}
-	// Exact ISO normalization so analysis -> standard ISO synthesis has unity 1.000 gain
-	// Empirically calibrated constant for fc=1.120, beta=7.5 -> C[256] = 0.034998
-	scale := 0.034998 / h[256]
-	for n := 0; n < 512; n++ {
-		sign := 1.0
-		if (n/64)%2 == 1 {
-			sign = -1.0
-		}
-		pqmfC[n] = sign * h[n] * scale
-	}
-}
-
-type bitWriter struct {
-	buf []byte
-	pos int
-}
-
-func (bw *bitWriter) writeBits(val uint32, n int) {
-	for i := n - 1; i >= 0; i-- {
-		bit := (val >> uint(i)) & 1
-		byteIdx := bw.pos >> 3
-		bitIdx := 7 - (bw.pos & 7)
-		if bit != 0 && byteIdx < len(bw.buf) {
-			bw.buf[byteIdx] |= 1 << uint(bitIdx)
-		}
-		bw.pos++
-	}
-}
-
-func buildID3v23Header(title, artist string) []byte {
-	var frames bytes.Buffer
-	writeFrame := func(id, val string) {
-		if val == "" {
-			return
-		}
-		// UTF-8? ID3v2.3 uses ISO-8859-1 (0) or UTF-16 with BOM (1). Use UTF-16LE with BOM for full CJK support!
-		var payload bytes.Buffer
-		payload.WriteByte(1)    // UTF-16 with BOM
-		payload.WriteByte(0xFF) // LE BOM
-		payload.WriteByte(0xFE)
-		for _, r := range val {
-			if r > 0xFFFF {
-				r = '?'
-			}
-			payload.WriteByte(byte(r & 0xFF))
-			payload.WriteByte(byte((r >> 8) & 0xFF))
-		}
-		frames.WriteString(id)
-		var sz [4]byte
-		binary.BigEndian.PutUint32(sz[:], uint32(payload.Len()))
-		frames.Write(sz[:])
-		frames.Write([]byte{0, 0}) // flags
-		frames.Write(payload.Bytes())
-	}
-	writeFrame("TIT2", title)
-	writeFrame("TPE1", artist)
-	writeFrame("TALB", "KayDeck Terminal SIDE B")
-	fBytes := frames.Bytes()
-	size := len(fBytes)
-	hdr := make([]byte, 10+size)
-	copy(hdr[0:3], "ID3")
-	hdr[3] = 3 // v2.3
-	hdr[4] = 0
-	hdr[5] = 0
-	// Syncsafe 28-bit size
-	hdr[6] = byte((size >> 21) & 0x7F)
-	hdr[7] = byte((size >> 14) & 0x7F)
-	hdr[8] = byte((size >> 7) & 0x7F)
-	hdr[9] = byte(size & 0x7F)
-	copy(hdr[10:], fBytes)
-	return hdr
-}
-
-// encodeMPEG1AudioMP3 encodes 44.1 kHz stereo float64 audio into a valid ISO/IEC 11172-3
-// MPEG-1 Audio stream (320 kbps stereo, ID3v2.3 tagged) playable natively on Windows & standard players.
-func encodeMPEG1AudioMP3(left, right []float64, sr int, title, artist string) []byte {
-	_ = sr // Caller renders at 44100 Hz
-	initMPEGTables()
-
-	// ISO Table B.2a (44.1 kHz, 320 kbps stereo -> sblimit=27):
-	// nbal per subband: 0..2 -> 4, 3..10 -> 4, 11..22 -> 3, 23..26 -> 2
-	// Ungrouped alloc indices mapping strictly to (2^nb - 1) steps:
-	//   sb 0..2  (nbal=4): alloc=5 -> 63 levels (6 bits)
-	//   sb 3..10 (nbal=4): alloc=4 -> 31 levels (5 bits)
-	//   sb 11..18(nbal=3): alloc=3 -> 15 levels (4 bits)
-	//   sb 19..21(nbal=3): alloc=2 ->  7 levels (3 bits)
-	//   sb 22..26:         alloc=0 ->  0 bits
-	const sblimit = 27
-	var nbal [sblimit]int
-	var allocIdx [sblimit]uint32
-	var quantBits [sblimit]int
-	for sb := 0; sb < sblimit; sb++ {
-		switch {
-		case sb <= 2:
-			nbal[sb], allocIdx[sb], quantBits[sb] = 4, 5, 6
-		case sb <= 10:
-			nbal[sb], allocIdx[sb], quantBits[sb] = 4, 4, 5
-		case sb <= 18:
-			nbal[sb], allocIdx[sb], quantBits[sb] = 3, 3, 4
-		case sb <= 21:
-			nbal[sb], allocIdx[sb], quantBits[sb] = 3, 2, 3
-		case sb <= 22:
-			nbal[sb], allocIdx[sb], quantBits[sb] = 3, 0, 0
-		default:
-			nbal[sb], allocIdx[sb], quantBits[sb] = 2, 0, 0
-		}
-	}
-
-	n := min(len(left), len(right))
-	numFrames := (n + 1151) / 1152
-	if numFrames < 1 {
-		numFrames = 1
-	}
-
-	var out bytes.Buffer
-	out.Write(buildID3v23Header(title, artist))
-
-	var xbuf [2][512]float64
-	var sbSamples [2][36][32]float64
-	var sfIdx [2][sblimit][3]uint32
-
-	// Exact 44.1 kHz 320 kbps padding accumulator: 144 * 320000 / 44100 = 1044 + 404/441
-	padAcc := 0
-	for f := 0; f < numFrames; f++ {
-		pad := 0
-		padAcc += 404
-		if padAcc >= 441 {
-			padAcc -= 441
-			pad = 1
-		}
-		frameBytes := 1044 + pad
-		bw := bitWriter{buf: make([]byte, frameBytes)}
-
-		// 1. 32-bit MPEG-1 Layer II Header: sync=0x7FF, ID=1(MPEG1), layer=2(II), noCRC=1, br=13(320k), sr=0(44.1k), pad, mode=0(Stereo)
-		bw.buf[0] = 0xFF
-		bw.buf[1] = 0xFD
-		bw.buf[2] = byte(0xD0 | (pad << 1))
-		bw.buf[3] = 0x00
-		bw.pos = 32
-
-		// 2. PQMF Analysis for 36 subband vectors (1152 samples) x 2 channels
-		base := f * 1152
-		for ch := 0; ch < 2; ch++ {
-			src := left
-			if ch == 1 {
-				src = right
-			}
-			for g := 0; g < 36; g++ {
-				copy(xbuf[ch][32:], xbuf[ch][:480])
-				for r := 0; r < 32; r++ {
-					idx := base + g*32 + r
-					v := 0.0
-					if idx < n {
-						v = src[idx]
-					}
-					xbuf[ch][31-r] = v
-				}
-				var y [64]float64
-				for r := 0; r < 64; r++ {
-					sum := 0.0
-					for j := 0; j < 8; j++ {
-						sum += pqmfC[r+64*j] * xbuf[ch][r+64*j]
-					}
-					y[r] = sum
-				}
-				for k := 0; k < 22; k++ {
-					sum := 0.0
-					for r := 0; r < 64; r++ {
-						sum += pqmfM[k][r] * y[r]
-					}
-					sbSamples[ch][g][k] = sum
-				}
-			}
-		}
-
-		// 3. Bit Allocation table
-		for sb := 0; sb < sblimit; sb++ {
-			for ch := 0; ch < 2; ch++ {
-				bw.writeBits(allocIdx[sb], nbal[sb])
-			}
-		}
-
-		// 4. SCFSI (00 = 3 independent scalefactors per frame for maximum dynamic fidelity)
-		for sb := 0; sb < sblimit; sb++ {
-			if quantBits[sb] == 0 {
-				continue
-			}
-			for ch := 0; ch < 2; ch++ {
-				bw.writeBits(0, 2)
-			}
-		}
-
-		// 5. Scalefactors (6 bits each x 3 parts)
-		for sb := 0; sb < sblimit; sb++ {
-			if quantBits[sb] == 0 {
-				continue
-			}
-			for ch := 0; ch < 2; ch++ {
-				for part := 0; part < 3; part++ {
-					mx := 0.0
-					for k := 0; k < 12; k++ {
-						if a := math.Abs(sbSamples[ch][part*12+k][sb]); a > mx {
-							mx = a
-						}
-					}
-					bestSF := 62
-					for s := 62; s >= 0; s-- {
-						if mpegSF[s] >= mx {
-							bestSF = s
-							break
-						}
-					}
-					sfIdx[ch][sb][part] = uint32(bestSF)
-					bw.writeBits(uint32(bestSF), 6)
-				}
-			}
-		}
-
-		// 6. Quantized subband samples: 12 granules x 3 samples/granule
-		for gr := 0; gr < 12; gr++ {
-			part := gr / 4
-			for sb := 0; sb < sblimit; sb++ {
-				nb := quantBits[sb]
-				if nb == 0 {
-					continue
-				}
-				half := float64((int(1) << uint(nb-1)) - 1)
-				maxK := (int(1) << uint(nb)) - 2
-				for ch := 0; ch < 2; ch++ {
-					sf := mpegSF[sfIdx[ch][sb][part]]
-					for k := 0; k < 3; k++ {
-						norm := sbSamples[ch][gr*3+k][sb] / sf
-						q := int(math.Round(norm*(half+0.5) + half))
-						q = clamp(q, 0, maxK)
-						bw.writeBits(uint32(q), nb)
-					}
-				}
-			}
-		}
-
-		out.Write(bw.buf)
-	}
-	return out.Bytes()
 }

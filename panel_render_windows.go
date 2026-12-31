@@ -23,11 +23,9 @@ func panelContour() []point {
 func (a *application) drawPanel(now time.Time) {
 	draw, motion := a.draw, a.motion()
 	draw.paintBackdrop()
-	a.paintHeader(now)
+	a.workBar(now)
 	if a.deckMode && !a.settings {
 		a.paintDeckStudio(now)
-	} else if a.standby && !a.settings {
-		a.paintStandby(motion, now)
 	} else {
 		a.paintCategoryRail(motion, now)
 		if !a.settings {
@@ -45,7 +43,7 @@ func (a *application) drawPanel(now time.Time) {
 	}
 	a.paintFooter()
 	a.paintClickFlash(now)
-	a.paintNavDrawer(now)
+
 }
 
 // Cache the grain and the reflected light in the glass so moving controls can
@@ -91,118 +89,7 @@ func (d *drawing) paintBackdrop() {
 	d.strokePath([]point{{panelWidth - 14, 80}, {panelWidth - 8, 80}, {panelWidth - 8, 86}}, opticMarks)
 	d.strokePath([]point{{8, 504}, {8, 510}, {14, 510}}, opticMarks)
 	d.strokePath([]point{{panelWidth - 14, 510}, {panelWidth - 8, 510}, {panelWidth - 8, 504}}, opticMarks)
-	d.strokePath(panelContour(), brightLine)
-}
 
-func (a *application) paintHeader(now time.Time) {
-	d := a.draw
-	if dayMode {
-		d.drawRhineLogoMark(box{17, 20, 36, 32})
-		d.text(a.ui(appName, "KayDeck"), box{60, 11, 166, 34}, 20, 700, false, ink, dtLeft)
-		d.text("ANALYSIS OS  ·  v"+appVersion, box{62, 44, 156, 17}, 10, 650, true, dim, dtLeft)
-	} else {
-		d.fill(box{18, 71, 96, 3}, amber)
-		d.fill(box{118, 71, 14, 3}, tint(amber, hotAmber, .55))
-		d.fill(box{136, 72, 8, 1}, amber)
-		d.fill(box{148, 72, 18, 1}, opticRim)
-		d.keyFace(box{17, 20, 36, 32}, header, line)
-		d.shape([]point{{24, 43}, {32, 27}, {38, 27}, {31, 43}}, amber)
-		d.shape([]point{{34, 43}, {39, 33}, {45, 33}, {40, 43}}, ink)
-		d.text(a.ui(appName, "KayDeck"), box{60, 11, 166, 35}, 20, 700, false, ink, dtLeft)
-		d.text("v"+appVersion, box{62, 44, 80, 18}, 12, 500, true, dim, dtLeft)
-	}
-	hdr := a.headerLayout(now)
-	exp := a.motion().headerFactors(now)
-	order := a.prefs.navOrder()
-	activeMod := a.activeNavModuleID()
-	bgAudioOn := (a.tape.playing && !a.tape.ejected) || (a.synth.seqRunning && a.synth.enabled)
-
-	for i := 0; i < 3; i++ {
-		spec, ok := navModuleByID(order[i])
-		if !ok {
-			continue
-		}
-		isPrim := !a.settings && (activeMod == spec.ID || (spec.ID == navSlot && a.navDrawerMode == navDrawerSlot))
-		a.tacticalHeaderButton(hdr.pinned[i], spec.Icon, a.ui(spec.ZH, spec.EN), isPrim, exp[i])
-		// Background live 3-bar mini EQ cue on collapsed Deck icon when audio is running
-		if spec.ID == navDeck && !isPrim && bgAudioOn && exp[i] < 0.25 {
-			tSec := float64(now.UnixMilli()%4000) / 1000.0
-			for k := 0; k < 3; k++ {
-				hBar := 4 + int(math.Round((0.5+0.5*math.Sin(tSec*9.0+float64(k)*1.9))*6.0))
-				if a.prefs.ReduceMotion {
-					hBar = 5 + k*2
-				}
-				d.fill(box{hdr.pinned[i].x + hdr.pinned[i].w - 12 + k*3, hdr.pinned[i].y + hdr.pinned[i].h - 5 - hBar, 2, hBar}, amber)
-			}
-		}
-	}
-
-	// Expand Drawer Button (morphs into highlighted capsule when an overflow module or converter is active)
-	overflowActive := !a.settings && a.isOverflowModule(activeMod)
-	expandIcon := "more"
-	expandLabel := a.ui("展开", "More")
-	if overflowActive {
-		if a.converting {
-			expandIcon = "swap"
-			expandLabel = a.ui("简繁转换", "Convert")
-		} else if spec, ok := navModuleByID(activeMod); ok {
-			expandIcon = spec.Icon
-			expandLabel = a.ui(spec.ZH, spec.EN)
-		}
-	}
-	a.tacticalHeaderButton(hdr.expand, expandIcon, expandLabel, overflowActive || a.navDrawerMode == navDrawerExpand, exp[3])
-
-	if a.deckMode && !a.settings {
-		// Deck Studio Center Telemetry Capsule (Endfield Steel vs Rhine Frosted Lab)
-		capBg, capStroke, capInk := rgb(18, 21, 26), rgb(54, 62, 72), aqua
-		if dayMode {
-			capBg, capStroke, capInk = rgb(252, 251, 248), rgb(138, 142, 146), ink
-		}
-		d.border(hdr.search, capBg, capStroke)
-		d.fill(box{hdr.search.x, hdr.search.y, 3, hdr.search.h}, amber)
-		if dayMode {
-			d.fill(box{hdr.search.x + hdr.search.w - 3, hdr.search.y, 3, hdr.search.h}, rhineLimeBright)
-		}
-		cart := a.tape.currentCart()
-		scaleTag := "D DORIAN"
-		if a.synth.isRhine() {
-			if a.synth.jamSync {
-				scaleTag = "Gm / Bb"
-			} else {
-				scaleTag = "F LYDIAN"
-			}
-		}
-		d.text(fmt.Sprintf("%s  ·  %d BPM  ·  %s", cart.Code, a.synth.seqBPM, scaleTag),
-			box{hdr.search.x + 12, hdr.search.y, hdr.search.w - 24, hdr.search.h}, 12, 700, true, capInk, dtCenter)
-	} else if a.standby && !a.settings {
-		d.text(a.ui("扩展工具舱 · SLOT 01", "Expansion Bay · SLOT 01"), hdr.search, 13, 550, false, aqua, dtCenter)
-	} else if a.memoMode && !a.settings {
-		d.text(a.ui("今日时刻 · 全息时间终端", "Today's Moments · Holo Clock"), hdr.search, 13, 550, false, aqua, dtCenter)
-	} else if !a.settings && !a.converting {
-		a.paintSearch(hdr)
-	} else if a.converting && !a.settings {
-		if tabBox, ok := headerCtrlTabBox(hdr); ok {
-			if hk := a.prefs.hotkeyFor(hotkeySwitchMode); hk.valid() {
-				d.text(hk.String(), tabBox, 12, 600, true, muted, dtCenter)
-			}
-		}
-		b := headerRegionalBox(hdr)
-		a.panelButton(b, "", "", true, false)
-		d.border(box{b.x + 11, b.y + 11, 17, 17}, field, brightLine)
-		if a.prefs.RegionTerms {
-			d.icon("check", b.x+11, b.y+11, amber)
-		}
-		d.text(a.ui("地区用词", "Local terms"), box{b.x + 37, b.y, b.w - 43, b.h}, 14, 600, false, ink, dtLeft)
-	} else {
-		if hk := a.prefs.hotkeyFor(hotkeySwitchMode); hk.valid() {
-			d.text(hk.String()+a.ui("  切换面板", "  Switch panel"), hdr.search, 13, 500, false, muted, dtCenter)
-		} else {
-			d.text(a.ui("终端设置 · 自动保存", "Settings · Auto-saved"), hdr.search, 13, 500, false, muted, dtCenter)
-		}
-	}
-	// Top-right Settings button: fixed compact icon (no hover expansion)
-	a.tacticalHeaderButton(hdr.settings, "settings", "", a.settings, 0)
-	a.panelButton(closeKey, "close", "", true, false)
 }
 
 func (a *application) tacticalHeaderButton(b box, icon, label string, primary bool, expand float64) {
@@ -652,7 +539,7 @@ func (a *application) paintFooter() {
 			case deckStageBeat:
 				status = a.ui("03 节拍与曲库 · 左键点亮节拍块，右侧切换 A/B 面原声或刻录循环", "03 Beat & List · Click grid to program beats, browse SIDE A/B tracks on right")
 			default:
-				status = a.ui("01 磁带与档案 · 悬停右侧磁带档案架查看主题保护壳海报 · 顶部 3 段切换玩法", "01 Tape Deck · Hover archive rack for theme posters · switch stages via top 3-way bar")
+				status = a.ui("01 终末地磁带 · 可导入本地音频 · 02–06 仅预留", "01 Endfield · Import local audio · 02–06 reserved")
 			}
 		}
 	case a.standby && !a.settings:
@@ -661,7 +548,14 @@ func (a *application) paintFooter() {
 		if a.status != "" {
 			status = a.status
 		} else {
-			status = a.ui("今日时刻 · 点击「+」新建事件，到时或完成时小刻会互动反馈", "Today's Moments · Click + to add; Kay reacts on reminders & completion")
+			switch {
+			case a.memoEditorActive():
+				status = a.ui("保存后切换页面，按 Esc 取消编辑", "Save before switching pages. Esc cancels editing.")
+			case a.memos.subTab == memoTabTimer:
+				status = a.ui("拖动内外环调整时间，滚轮微调秒数", "Drag either ring or scroll to fine-tune seconds")
+			default:
+				status = a.ui("点击「+」添加内容，按 Esc 返回上一级", "Click + to add · Esc to go back")
+			}
 		}
 	case a.settings:
 		status = a.ui("设置自动保存", "Settings are saved automatically")
@@ -672,6 +566,8 @@ func (a *application) paintFooter() {
 		if len(a.recovery) != 0 {
 			dot = amber
 		}
+	case a.copyMode():
+		status = a.ui("单击符号即可复制，使用 Ctrl + V 粘贴", "Click to copy. Paste with Ctrl + V.")
 	case a.target.label != "":
 		status = a.ui("输出至  ", "Target  ") + a.target.label
 	default:
@@ -691,7 +587,7 @@ func (a *application) paintFooter() {
 			a.paintKeyHint(544, hk.String(), a.ui("复制", "Copy"))
 		}
 		a.paintKeyHint(696, "Tab", a.ui("切换", "Focus"))
-		a.paintKeyHint(792, "Esc", a.ui("收起", "Close"))
+		a.paintKeyHint(792, "Esc", a.ui("返回", "Back"))
 	case a.deckMode && !a.settings:
 		a.paintKeyHint(542, "Z-/", a.ui("演奏", "Play"))
 		a.paintKeyHint(656, "1-4", a.ui("音色", "Voice"))
@@ -699,11 +595,17 @@ func (a *application) paintFooter() {
 	case call(getForegroundWindow) == a.panel && !a.settings:
 		if hk := a.prefs.hotkeyFor(hotkeySwitchMode); hk.valid() {
 			a.paintKeyHint(538, hk.String(), a.ui("切换", "Mode"))
+		} else {
+			a.paintKeyHint(538, "Ctrl+Tab", a.ui("切换", "Cycle"))
 		}
 		if !a.memoMode {
-			a.paintKeyHint(672, "Enter", a.ui("插入", "Insert"))
+			label := a.ui("插入", "Insert")
+			if a.copyMode() {
+				label = a.ui("复制", "Copy")
+			}
+			a.paintKeyHint(672, "Enter", label)
 		}
-		a.paintKeyHint(792, "Esc", a.ui("收起", "Close"))
+		a.paintKeyHint(792, "Esc", a.ui("返回", "Back"))
 	case call(getForegroundWindow) == a.panel:
 		a.paintKeyHint(792, "Esc", a.ui("返回", "Back"))
 	case a.hotkeyID != 0:
@@ -731,64 +633,4 @@ func tint(from, to color, t float64) color {
 		return uint8((a*(steps-step) + b*step + half) / steps)
 	}
 	return rgb(blend(0), blend(8), blend(16))
-}
-
-func (a *application) paintStandby(m pickerMotion, now time.Time) {
-	d := a.draw
-	enter := 1.0
-	if !a.prefs.ReduceMotion {
-		enter = m.modeSlide.at(now)
-	}
-	fade := func(c color, amt float64) color { return tint(base, c, amt) }
-	frameDy := int(math.Round(16.0 * (1.0 - enter)))
-	frame := box{78, 108 + frameDy, 748, 358}
-	d.border(frame, fade(sidebar, enter), fade(line, enter))
-	d.segment(frame.x+1, frame.y+1, frame.x+frame.w-2, frame.y+1, fade(tint(sidebar, faceplate, .14), enter))
-	d.fill(box{frame.x, frame.y, 4, 38}, fade(aqua, enter))
-	d.fill(box{frame.x + frame.w - 36, frame.y, 36, 3}, fade(amber, enter))
-	d.text("[ EXPANSION BAY  //  SLOT 01 ]", box{frame.x + 26, frame.y + 14, 420, 24}, 14, 700, true, fade(aqua, enter), dtLeft)
-	d.text(a.ui("次级工具与 P4 扩展槽位", "Secondary Tools & P4 Expansion Slots"), box{frame.x + 26, frame.y + 38, 520, 24}, 13, 500, false, fade(muted, enter), dtLeft)
-
-	tools := [4]struct {
-		icon, tag, zh, en, descZH, descEN string
-		ready                             bool
-	}{
-		{"swap", "ACTIVE", "简繁文字转换", "Script Converter", "离线 OpenCC 12 向转换 · 按需惰性加载富文本", "Offline OpenCC 12-way · lazy RichEdit", true},
-		{"slot", "P4 SLOT", "桌宠互动菜单", "Companion Menu", "规划中：投喂 / 摸头 / 睡觉非快捷键互动", "Planned: Feed / Pat / Sleep interactions", false},
-		{"bell", "P4 SLOT", "专注番茄钟", "Focus Timer", "规划中：联动桌宠状态的轻量番茄钟", "Planned: Companion-linked Pomodoro timer", false},
-		{"document", "P4 SLOT", "扩展插件槽", "Module Slot", "规划中：可插拔桌面效率小组件", "Planned: Pluggable desktop utility bay", false},
-	}
-	for i, item := range tools {
-		ct := enter
-		if !a.prefs.ReduceMotion && !m.modeSlide.since.IsZero() {
-			ct = uiEase(uiProgress(now, m.modeSlide.since, time.Duration(i*26)*time.Millisecond, 185*time.Millisecond))
-		}
-		b := slotToolCardBox(i)
-		b.y += frameDy + int(math.Round(12.0*(1.0-ct)))
-		hovered := item.ready && b.inside(a.hoverX, a.hoverY)
-		fill, stroke, titleInk := field, line, muted
-		if item.ready {
-			fill, stroke, titleInk = header, brightLine, ink
-			if hovered {
-				fill, stroke, titleInk = goldTile, hotAmber, goldInk
-			}
-		}
-		d.border(b, fade(fill, ct), fade(stroke, ct))
-		if item.ready {
-			d.fill(box{b.x, b.y, 4, b.h}, fade(amber, ct))
-		}
-		d.iconSize(item.icon, b.x+18, b.y+22, 24, fade(titleInk, ct))
-		d.text(a.ui(item.zh, item.en), box{b.x + 54, b.y + 14, b.w - 134, 24}, 16, 700, false, fade(titleInk, ct), dtLeft)
-		tagColor := dim
-		if item.ready {
-			tagColor = aqua
-		}
-		d.text(item.tag, box{b.x + b.w - 84, b.y + 16, 70, 20}, 11, 700, true, fade(tagColor, ct), dtRight)
-		d.text(a.ui(item.descZH, item.descEN), box{b.x + 54, b.y + 44, b.w - 68, 28}, 12, 500, false, fade(muted, ct), dtLeft)
-	}
-
-	back := standbyBackKey
-	back.y += frameDy
-	a.panelButton(back, "left", a.ui("返回符号面板", "Back to Symbols"), true, true)
-	d.text("ACTIVE THEME: "+activeTheme.nameEN+"  ·  v"+appVersion, box{frame.x, frame.y + 316, frame.w, 24}, 12, 550, true, fade(dim, enter), dtCenter)
 }

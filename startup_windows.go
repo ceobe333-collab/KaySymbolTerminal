@@ -9,7 +9,7 @@ import (
 
 const (
 	startupKey   = `Software\Microsoft\Windows\CurrentVersion\Run`
-	startupValue = "KaySymbolTerminal"
+	startupValue = previewDir
 )
 
 var (

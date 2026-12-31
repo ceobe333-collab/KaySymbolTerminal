@@ -2,11 +2,11 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 )
@@ -48,13 +48,16 @@ func (a *application) promptExportSideBLoop(loop sideBLoop) {
 	if getSaveFileNameW.Find() == nil {
 		const bufLen = 2048
 		buf := make([]uint16, bufLen)
-		defName := sanitizeFileName(loop.Title) + ".mp3"
+		defName := sanitizeFileName(loop.Title)
 		copy(buf, utf16.Encode([]rune(defName)))
 
-		filter := utf16.Encode([]rune("MP3 Audio (*.mp3)\x00*.mp3\x00WAV Audio (*.wav)\x00*.wav\x00\x00"))
-		defExt := textPointer("mp3")
-		title := textPointer(a.ui("导出刻录音频（支持 .mp3 / .wav）", "Export Recording (.mp3 / .wav)"))
-
+		formats := "WAV Audio (*.wav)\x00*.wav\x00"
+		if _, err := exec.LookPath("ffmpeg"); err == nil {
+			formats += "MP3 Audio (*.mp3)\x00*.mp3\x00"
+		}
+		filter := utf16.Encode([]rune(formats + "\x00"))
+		defExt := textPointer("wav")
+		title := textPointer(a.ui("导出刻录音频 · MP3 需要 FFmpeg", "Export audio · MP3 requires FFmpeg"))
 		ofn := openFileNameW{
 			lStructSize: uint32(unsafe.Sizeof(openFileNameW{})),
 			hwndOwner:   a.panel,
@@ -72,83 +75,51 @@ func (a *application) promptExportSideBLoop(loop sideBLoop) {
 		if outPath == "" {
 			return
 		}
-		if ofn.nFilterIndex == 2 && !strings.EqualFold(filepath.Ext(outPath), ".wav") {
-			outPath += ".wav"
-		} else if filepath.Ext(outPath) == "" {
-			outPath += ".mp3"
+		if filepath.Ext(outPath) == "" {
+			if ofn.nFilterIndex == 2 {
+				outPath += ".mp3"
+			} else {
+				outPath += ".wav"
+			}
 		}
 		a.runExportSideBLoop(loop, outPath)
 		return
 	}
-
-	// Fallback if comdlg32 unavailable: export straight into %APPDATA%/KayDeckTerminal/exports/
-	dir := "."
-	if cfg, err := os.UserConfigDir(); err == nil {
-		dir = filepath.Join(cfg, "KayDeckTerminal", "exports")
-		_ = os.MkdirAll(dir, 0700)
-	}
-	a.runExportSideBLoop(loop, filepath.Join(dir, sanitizeFileName(loop.Title)+".mp3"))
-}
-
-func (a *application) runExportSideBLoop(loop sideBLoop, outPath string) {
-	mode, err := exportSideBLoopToFile(loop, outPath)
-	if err != nil {
-		a.status = a.ui("导出失败：", "Export failed: ") + err.Error()
-		playTapeSFX(tapeSFXClick)
-		a.redraw()
-		return
-	}
-	playTapeSFX(tapeSFXLock)
-	base := filepath.Base(outPath)
-	a.status = fmt.Sprintf(a.ui("已导出 %s (%s)", "Exported %s (%s)"), base, mode)
+	a.status = a.ui("无法打开保存对话框", "Cannot open the save dialog")
 	a.redraw()
 }
 
-func exportSideBLoopToFile(loop sideBLoop, outPath string) (string, error) {
-	const sr = 44100
-	left, right := renderSideBLoopStereo(loop, sr)
-	ext := strings.ToLower(filepath.Ext(outPath))
-	if ext == ".wav" {
-		wav := encodeStereoWAV(left, right, sr)
-		if err := os.WriteFile(outPath, wav, 0644); err != nil {
-			return "", err
-		}
-		return "WAV 44.1kHz", nil
-	}
+func quietEncoder(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }
 
-	// Try system ffmpeg first (silent hidden process -> 192kbps LAME MP3)
-	if ff, err := exec.LookPath("ffmpeg"); err == nil && ff != "" {
-		wavBytes := encodeStereoWAV(left, right, sr)
-		tmpWav, err := os.CreateTemp(filepath.Dir(outPath), "kdeck-exp-*.wav")
-		if err == nil {
-			tmpPath := tmpWav.Name()
-			_, wErr := tmpWav.Write(wavBytes)
-			cErr := tmpWav.Close()
-			defer os.Remove(tmpPath)
-			if wErr == nil && cErr == nil {
-				cmd := exec.Command(ff, "-y", "-v", "error", "-i", tmpPath,
-					"-codec:a", "libmp3lame", "-b:a", "192k",
-					"-metadata", "title="+loop.Title,
-					"-metadata", "artist=KayDeck Terminal",
-					outPath)
-				cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-				if cmd.Run() == nil {
-					if info, stErr := os.Stat(outPath); stErr == nil && info.Size() > 256 {
-						return "MP3 192kbps", nil
-					}
-				}
-			}
+func (a *application) runExportSideBLoop(loop sideBLoop, path string) {
+	if a.exportDone != nil {
+		a.status = a.ui("正在导出，请稍候", "Export in progress")
+		a.redraw()
+		return
+	}
+	a.exportDone = make(chan exportReport, 1)
+	loop.Events = append([]synthRecEvent(nil), loop.Events...)
+	a.status = a.ui("正在导出音频…", "Exporting audio…")
+	a.redraw()
+	go func(done chan exportReport) {
+		mode, err := exportSideBLoopToFile(loop, path)
+		done <- exportReport{mode, filepath.Base(path), err}
+	}(a.exportDone)
+}
+func (a *application) pollExport(now time.Time) {
+	if a.exportDone == nil {
+		return
+	}
+	select {
+	case r := <-a.exportDone:
+		a.exportDone = nil
+		if r.err != nil {
+			a.status = a.ui("导出失败，可改选 WAV · ", "Export failed · try WAV · ") + r.err.Error()
+		} else {
+			a.status = fmt.Sprintf(a.ui("已导出 %s (%s)", "Saved %s (%s)"), r.file, r.mode)
 		}
+		a.desk.flash(now, a.status)
+		a.redraw()
+	default:
 	}
-
-	// Zero-dependency built-in ISO/IEC 11172-3 MPEG-1 320kbps Stereo + ID3v2.3 fallback
-	artist := "KayDeck Terminal"
-	if loop.ThemeID == themeRhineLab {
-		artist = "KayDeck · Rhine Lab"
-	}
-	mp3Bytes := encodeMPEG1AudioMP3(left, right, sr, loop.Title, artist)
-	if err := os.WriteFile(outPath, mp3Bytes, 0644); err != nil {
-		return "", err
-	}
-	return "MP3 320kbps", nil
 }

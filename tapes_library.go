@@ -24,7 +24,7 @@ type tapesLibrary struct {
 
 func tapesLibraryPath() string {
 	if cfg, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(cfg, "KayDeckTerminal", "tapes_library.json")
+		return filepath.Join(cfg, previewDir, "tapes_library.json")
 	}
 	return ""
 }
@@ -67,21 +67,7 @@ func loadTapesLibrary() tapesLibrary {
 
 func (l *tapesLibrary) save() {
 	path := tapesLibraryPath()
-	if path == "" || os.MkdirAll(filepath.Dir(path), 0700) != nil {
-		return
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "tapes-lib-*.tmp")
-	if err != nil {
-		return
-	}
-	defer os.Remove(tmp.Name())
-	enc := json.NewEncoder(tmp)
-	enc.SetIndent("", "  ")
-	err = enc.Encode(l)
-	closeErr := tmp.Close()
-	if err == nil && closeErr == nil {
-		_ = os.Rename(tmp.Name(), path)
-	}
+	saveDocument(path, l)
 }
 
 func isSupportedAudioExt(path string) bool {

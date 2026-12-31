@@ -5,11 +5,6 @@ import (
 	"time"
 )
 
-const (
-	themeEndfield = "endfield"
-	themeRhineLab = "rhinelab"
-)
-
 // themeTokens defines a pluggable visual and motion profile so themes swap
 // palette, highlights, and mechanical damping parameters without hardcoding
 // colors in renderers.
@@ -85,82 +80,19 @@ var endfieldTheme = themeTokens{
 	tintSteps: 32,
 }
 
-// rhineLabTheme implements the P2 Rhine Lab aesthetic inspired by the 2022 PV
-// "特别映像 [莱茵生命：访问]" (SYNTHESIZE INFORMATION / ANALYSIS OS) & Lone Trail:
-//   - Alabaster lab warm-white canvas with fine Swiss square grid & optical crosshairs
-//   - Frosted translucent acrylic archive slabs with micro corner registration pins
-//   - High-contrast Matte Carbon Monolith Black active blocks (CMPT CTRL / NRG / VISUALIZED)
-//   - Surgical Rhine High-Vis Orange focal dots & bars + Acid Phosphor Lime telemetry cues
-var rhineLabTheme = themeTokens{
-	id:     themeRhineLab,
-	nameZH: "莱茵生命 · 访问",
-	nameEN: "Rhine Lab Access OS",
-	light:  true,
-
-	base:                  rgb(239, 238, 234),
-	header:                rgb(250, 249, 246),
-	sidebar:               rgb(247, 246, 242),
-	field:                 rgb(235, 234, 229),
-	tileFill:              rgb(249, 248, 245),
-	tileOver:              rgb(255, 255, 253),
-	goldTile:              rgb(24, 27, 30),
-	goldInk:               rgb(250, 250, 248),
-	line:                  rgb(198, 199, 193),
-	quietLine:             rgb(218, 219, 213),
-	brightLine:            rgb(104, 110, 116),
-	ink:                   rgb(24, 27, 30),
-	muted:                 rgb(86, 92, 98),
-	dim:                   rgb(114, 120, 126),
-	amber:                 rgb(226, 86, 18),
-	hotAmber:              rgb(244, 134, 46),
-	aqua:                  rgb(82, 118, 16),
-	terminalInk:           rgb(20, 23, 26),
-	faceplate:             rgb(255, 255, 253),
-	plateLine:             rgb(174, 177, 172),
-	dialWhite:             rgb(20, 23, 26),
-	resultGuide:           rgb(188, 190, 185),
-	matteDark:             rgb(214, 213, 207),
-	opticRim:              rgb(116, 122, 128),
-	opticGlass:            rgb(243, 242, 238),
-	opticMarks:            rgb(154, 158, 160),
-	paleEdge:              rgb(162, 166, 168),
-	candidateFace:         rgb(252, 252, 250),
-	candidateHoverFace:    rgb(255, 243, 234),
-	candidateSelectedEdge: rgb(226, 86, 18),
-	candidateBacking:      rgb(220, 219, 213),
-	candidateBackingEdge:  rgb(182, 185, 181),
-	candidateBezel:        rgb(192, 194, 189),
-	candidateFlash:        rgb(234, 94, 22),
-	cardBacking:           rgb(216, 215, 209),
-	cardGasket:            rgb(176, 179, 175),
-	wireSilver:            rgb(122, 128, 134),
-	glassEdge:             rgb(138, 142, 146),
-	rimLight:              rgb(255, 255, 255),
-	probeGlow:             rgb(226, 86, 18),
-	plateInk:              rgb(241, 240, 236),
-
-	easeBias:  0.56,
-	easeTail:  0.44,
-	tintSteps: 36,
-}
-
 var rhineLimeBright = rgb(196, 228, 48)
 
-func themeByID(id string) themeTokens {
-	if id == themeRhineLab {
-		return rhineLabTheme
-	}
-	return endfieldTheme
-}
+func themeByID(id string) themeTokens { return endfieldTheme }
 
 var (
 	activeTheme = endfieldTheme
-	dayMode     bool
 )
+
+const dayMode = false
 
 func applyTheme(t themeTokens) {
 	activeTheme = t
-	dayMode = t.light
+
 	base, header, sidebar = t.base, t.header, t.sidebar
 	field, tileFill, tileOver, goldTile = t.field, t.tileFill, t.tileOver, t.goldTile
 	goldInk = t.goldInk
@@ -190,13 +122,7 @@ func applyPaletteByID(id string) {
 	applyTheme(themeByID(id))
 }
 
-func applyPalette(light bool) {
-	if light {
-		applyTheme(rhineLabTheme)
-		return
-	}
-	applyTheme(endfieldTheme)
-}
+func applyPalette(_ bool) { applyTheme(endfieldTheme) }
 
 func (d *drawing) prepareDial() {
 	if d.dayDial == nil {

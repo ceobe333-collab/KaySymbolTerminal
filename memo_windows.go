@@ -200,9 +200,10 @@ func (a *application) memoEditorActive() bool {
 }
 
 // memoNativeEditState returns:
-//   0 = hide both native EDIT controls (list, detail, calendar dropdown, or sliding)
-//   1 = show memoTimeEdit + a.edit (Event Composer / Daily Habit Editor)
-//   2 = show only a.edit (Category Manager add/rename input)
+//
+//	0 = hide both native EDIT controls (list, detail, calendar dropdown, or sliding)
+//	1 = show memoTimeEdit + a.edit (Event Composer / Daily Habit Editor)
+//	2 = show only a.edit (Category Manager add/rename input)
 func (a *application) memoNativeEditState(now time.Time) int {
 	if !a.memoEditorActive() {
 		return 0
@@ -544,6 +545,23 @@ func (a *application) confirmMemoComposer() {
 	fallbackType := cats[clamp(a.memos.draft.typeIdx, 0, len(cats)-1)]
 	eTitle := resolveComposerTitle(windowText(a.edit), fallbackType, a.prefs.Language != "en")
 	item, wasEdit := a.memos.commitComposer(eTitle, now, a.prefs.ReduceMotion)
+	if item != nil {
+		a.desk.goTo(&a.memos, item.ID)
+		a.desk.page = -1
+	}
+	if item != nil && a.desk.editFromDesk {
+		a.memos.save()
+		if unsaved[memosPath()] {
+			a.status = a.ui("尚未保存，请检查配置目录", "Unsaved · check the configuration folder")
+		} else {
+			a.desk.flash(now, a.ui("事项已保存", "Task saved"))
+		}
+		a.hidePanel()
+		if a.desk.expanded {
+			call(setForegroundWindow, a.desk.board)
+		}
+		return
+	}
 	a.pickerMotion.triggerDialSwitch(now, a.prefs.ReduceMotion)
 	a.memos.save()
 	a.syncEdit("")
@@ -596,7 +614,7 @@ func (a *application) toggleMemoDone() {
 		}
 	}
 	if done {
-		a.status = a.ui("事项已完成 · 小刻为你点赞！", "Event completed · Kay celebrates!")
+		a.status = a.ui("事项已完成", "Task complete")
 		a.react(companionMemoDone, now)
 	} else {
 		a.status = a.ui("已重新打开该事项", "Event reopened")
@@ -619,9 +637,7 @@ func (a *application) stepMemoTimer(now time.Time) {
 		a.memos.alertUntil = now.Add(14 * time.Second)
 		a.status = a.memos.activeAlert
 		a.react(companionMemoDue, now)
-		if a.dock.parked() {
-			a.dock.showForPanel(now)
-		}
+
 		a.memos.ensureTimerPreset()
 		label := formatDurationPreset(a.memos.timer.presetSec)
 		a.dispatchReminderAlert(alertNotice{
@@ -651,9 +667,7 @@ func (a *application) pollMemoReminders(now time.Time) {
 		a.memos.alertUntil = now.Add(14 * time.Second)
 		a.status = a.memos.activeAlert
 		a.react(companionMemoDue, now)
-		if a.dock.parked() {
-			a.dock.showForPanel(now)
-		}
+
 		a.dispatchReminderAlert(alertNotice{
 			kind:     alertKindMemoDue,
 			badge:    a.ui("到时提醒 // MOMENT DUE", "MOMENT DUE // ALERT"),
@@ -669,9 +683,7 @@ func (a *application) pollMemoReminders(now time.Time) {
 		a.memos.alertUntil = now.Add(12 * time.Second)
 		a.status = a.memos.activeAlert
 		a.react(companionMemoDue, now)
-		if a.dock.parked() {
-			a.dock.showForPanel(now)
-		}
+
 		a.dispatchReminderAlert(alertNotice{
 			kind:     alertKindDailyDue,
 			badge:    a.ui("日常提醒 // DAILY HABIT", "DAILY REMINDER // HABIT"),
@@ -949,6 +961,7 @@ func (a *application) paintMemoDial24hRing(hour, minute int, topText, subText, h
 // paintTimerDial renders a distinct Dual-Ring Chronograph dial:
 //   - Outer ring (r=118): Seconds (0..60s) with 60 perimeter ticks
 //   - Inner ring (r=98):  Minutes (0..60m) with 12 major radial markers
+//
 // Countdown supports dragging inner/outer rings independently; Stopwatch sweeps both rings continuously.
 func (a *application) paintTimerDial(now time.Time, detail, sw float64) {
 	d := a.draw
@@ -1618,7 +1631,7 @@ func (a *application) drawSquareCrossBtn(b box, enabled, hovered bool) {
 		tickCol, iconCol = opticRim, muted
 		if hovered {
 			redC := urgentRed()
-		fill, stroke, tickCol, iconCol = tint(field, redC, .22), redC, redC, rgb(255, 255, 255)
+			fill, stroke, tickCol, iconCol = tint(field, redC, .22), redC, redC, rgb(255, 255, 255)
 		}
 	}
 	a.drawSquareFrame(b, fill, stroke, tickCol)
@@ -2565,7 +2578,7 @@ func (a *application) paintDailyEditor(now time.Time, offsetX int) {
 	d.fill(box{info.x, info.y, 3, 28}, aqua)
 	d.text(a.ui("每日定时提醒规则", "DAILY REMINDER SCHEDULE"), box{info.x + 14, info.y + 10, 260, 20}, 12, 700, true, aqua, dtLeft)
 	d.text(a.ui("• 可直接拖动左侧 24h 全息表盘快速设定时刻", "• Drag the 24h holographic dial on the left to pick time"), box{info.x + 14, info.y + 42, info.w - 28, 22}, 12, 500, false, muted, dtLeft)
-	d.text(a.ui("• 当日提醒处于开启状态时，到点将触发小刻提醒", "• Kay alerts you on time when today's reminders are ON"), box{info.x + 14, info.y + 68, info.w - 28, 22}, 12, 500, false, muted, dtLeft)
+	d.text(a.ui("• 开启当日提醒后，到点将收到通知", "• Receive notifications when reminders are enabled"), box{info.x + 14, info.y + 68, info.w - 28, 22}, 12, 500, false, muted, dtLeft)
 	d.text(a.ui("• 跨日自动重置打卡状态并累计连续达成天数", "• Check-ins reset daily while keeping your streak count"), box{info.x + 14, info.y + 94, info.w - 28, 22}, 12, 500, false, muted, dtLeft)
 
 	// 5. Bottom Actions
@@ -2630,7 +2643,7 @@ func (a *application) paintWorldClock(now time.Time, offsetX int) {
 		a.drawSquareCrossBtn(dBtn, canDelete, dBtn.inside(a.hoverX, a.hoverY))
 	}
 	d.segment(496, footerLineY, panelRightEdge, footerLineY, line)
-	d.text(a.ui("点击下方 + 增加城市 · 主显示同步至桌宠", "Click + to add city · Main syncs with Kay"), box{496, footerBtnY, 248, footerBtnH}, 12, 550, false, muted, dtLeft)
+	d.text(a.ui("点击下方 + 增加城市", "Click + to add a city"), box{496, footerBtnY, 248, footerBtnH}, 12, 550, false, muted, dtLeft)
 	pages := a.memos.pageCount()
 	a.panelButton(previousKey, "left", "", a.memos.cityPage > 0, false)
 	d.text(fmt.Sprintf("%d / %d", a.memos.cityPage+1, pages), box{788, footerBtnY, 64, footerBtnH}, 12, 650, true, ink, dtCenter)
@@ -3306,6 +3319,10 @@ func (a *application) memoClick(x, y int) {
 	// Left 4 module cards
 	for i := range memoLeftTabs {
 		if categoryItem(i, 0).onKey(x, y) {
+			if a.workBusy() {
+				a.blockedWork()
+				return
+			}
 			if a.memos.subTab != i || a.memos.rightView != memoViewList || a.memos.worldAddOpen || a.memos.dailyEditOpen {
 				a.memos.subTab = i
 				a.memos.worldAddOpen = false
@@ -3348,12 +3365,12 @@ func (a *application) memoClick(x, y int) {
 	} else {
 		// Right-side Chronograph Mechanical Pushers (animated Start/Pause & flyback Reset/Lap)
 		if timerStartPusher().onKey(x, y) {
-			a.memos.toggleTimerStartPause(now, a.prefs.ReduceMotion)
+			a.desk.timerAction(&a.memos, "timer", now, a.prefs.ReduceMotion)
 			a.redraw()
 			return
 		}
 		if timerResetPusher().onKey(x, y) {
-			a.memos.triggerTimerResetOrLap(now, a.prefs.ReduceMotion)
+			a.desk.timerAction(&a.memos, "reset", now, a.prefs.ReduceMotion)
 			a.redraw()
 			return
 		}
@@ -3446,7 +3463,7 @@ func (a *application) memoClick(x, y int) {
 					a.memos.save()
 					a.pickerMotion.triggerDialSwitch(now, a.prefs.ReduceMotion)
 					a.status = fmt.Sprintf(a.ui("已移除城市「%s」", "Removed city %s"), name)
-					a.updateBuddy(now)
+					a.refreshDesk(now, true)
 					a.redraw()
 				}
 				return
@@ -3457,8 +3474,8 @@ func (a *application) memoClick(x, y int) {
 					a.memos.triggerCardFlash(memoTabWorld, idx, now)
 					a.pickerMotion.triggerDialSwitch(now, a.prefs.ReduceMotion)
 					name := a.ui(a.memos.cities[idx].NameZH, a.memos.cities[idx].NameEN)
-					a.status = fmt.Sprintf(a.ui("主显示已切换为「%s」并同步至桌宠", "Main clock set to %s (synced to Kay)"), name)
-					a.updateBuddy(now)
+					a.status = fmt.Sprintf(a.ui("主时钟已切换为「%s」", "Main clock set to %s"), name)
+					a.refreshDesk(now, true)
 					a.redraw()
 				}
 				return
@@ -3595,7 +3612,7 @@ func (a *application) memoClick(x, y int) {
 				if ok {
 					a.memos.save()
 					if allDone {
-						a.status = a.ui("今日所有日常打卡已完成！小刻为你庆祝！", "All daily habits done! Kay celebrates!")
+						a.status = a.ui("今日所有日常打卡已完成", "All daily habits complete")
 						a.react(companionMemoDone, now)
 					} else if done {
 						a.status = a.ui("打卡成功！连续记录 +1", "Checked in! Streak +1")

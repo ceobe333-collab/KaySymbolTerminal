@@ -178,7 +178,6 @@ func TestSynthIndependentKeybedAndSequencer(t *testing.T) {
 	}
 }
 
-
 func TestSynthThemeProfileSwitchAndBankPersistence(t *testing.T) {
 	now := time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)
 	sy := newSynthState()
@@ -214,10 +213,10 @@ func TestSynthThemeProfileSwitchAndBankPersistence(t *testing.T) {
 	}
 }
 
-
 func TestRhineLabDualStemAndJamSyncGmBb(t *testing.T) {
 	// 1. Verify Rhine Lab TR 01 (Make a Little Room) dual-stem slug toggling
-	td := newTapeDeckState(themeRhineLab)
+	td := newTapeDeckState(themeEndfield)
+	td.loadedIdx = 1 // historical media fixture only, bypass UI theme resolution
 	tr := td.currentTrack()
 	if tr.ID != "make_a_little_room" || !tr.hasDualStem() {
 		t.Fatalf("expected Rhine Lab TR 01 to be dual-stem make_a_little_room, got %+v", tr)

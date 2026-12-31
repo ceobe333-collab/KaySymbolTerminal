@@ -10,10 +10,21 @@ import (
 
 func panelProcedure(window, msg, w, l uintptr) uintptr {
 	a := app
+	if a.strip {
+		if msg == wmMouseActivate {
+			return 3
+		}
+		if msg == wmPaint {
+			a.paintStrip(window)
+			return 0
+		}
+		if a.stripMouse(msg, l) {
+			return 0
+		}
+	}
 	switch msg {
 	case wmPaint:
-		a.paintPanel(window)
-		return 0
+		return call(defWindow, window, msg, w, l)
 	case wmEraseBackground:
 		return 1
 	case wmColorEdit, 0x138:
@@ -128,7 +139,9 @@ func panelProcedure(window, msg, w, l uintptr) uintptr {
 			return 0
 		}
 	case wmDPIChanged:
-		// The satellite panel uses the companion's monitor and work area.
+		if a.strip {
+			a.fitStrip()
+		}
 		return 0
 	case wmDropFiles:
 		a.handleDropFiles(w)
@@ -185,15 +198,41 @@ func messagePoint(l uintptr) point {
 }
 
 func (a *application) panelPoint(position point) (int, int) {
+	if a.inWork() {
+		return a.view.pointAt(int(position.X), int(position.Y), a.panelTilt)
+	}
 	return a.panelTilt.logical(int(position.X), int(position.Y), a.panelScale)
 }
 
 func (a *application) key(key uintptr, editing bool) bool {
+	if a.strip {
+		switch key {
+		case vkUp:
+			a.stepSelection(-1)
+			return true
+		case vkDown:
+			a.stepSelection(1)
+			return true
+		case vkNext:
+			a.stepSelection(stripCount)
+			return true
+		case vkPrior:
+			a.stepSelection(-stripCount)
+			return true
+		case 0x71:
+			a.expandStrip()
+			return true
+		}
+	}
 	if a.recording {
 		a.captureShortcut(key)
 		return true
 	}
 	if key == vkEscape {
+		if a.inWork() && (a.settings || a.converting) {
+			a.hidePanel()
+			return true
+		}
 		if a.navDrawerMode != navDrawerClosed {
 			a.setNavDrawer(navDrawerClosed, -1, time.Now())
 			a.redraw()
@@ -236,7 +275,7 @@ func (a *application) key(key uintptr, editing bool) bool {
 	if action := a.matchPanelAction(uint16(key), shortcutModifiers(keyboardActive)); action == hotkeySettings {
 		a.changeSettings(!a.settings)
 		return true
-	} else if action == hotkeyCopy && !a.settings && !a.converting && a.selected >= 0 {
+	} else if action == hotkeyCopy && !a.settings && !a.converting && !a.memoMode && !a.deckMode && a.selected >= 0 {
 		a.choose(a.results[a.selected], true)
 		return true
 	}
@@ -363,7 +402,11 @@ func (a *application) positionSearchEdit() {
 func (a *application) positionSearchEditAt(now time.Time) bool {
 	a.positionEditors()
 	moved := false
+	ox, oy := a.workOffset()
 	b, t := a.headerLayout(now).edit, a.panelTilt
+	if a.strip {
+		b = stripEdit
+	}
 	if a.memoEditorActive() {
 		if a.memos.subTab == memoTabEvents && a.memos.rightView == memoViewCompose && a.memos.catManageOpen {
 			b = memoCatInputEdit
@@ -374,7 +417,7 @@ func (a *application) positionSearchEditAt(now time.Time) bool {
 				if a.memos.subTab == memoTabDaily && a.memos.dailyEditOpen {
 					tb = dailyEditTimeEdit
 				}
-				mRect := box{a.draw.px(tb.x), a.draw.px(tb.y), a.draw.px(tb.w), a.draw.px(tb.h)}
+				mRect := box{ox + a.draw.px(tb.x), oy + a.draw.px(tb.y), a.draw.px(tb.w), a.draw.px(tb.h)}
 				if mRect != a.lastMemoTimeRect {
 					a.lastMemoTimeRect = mRect
 					call(setWindowPos, a.memoTimeEdit, 0, signed(mRect.x), signed(mRect.y),
@@ -395,6 +438,8 @@ func (a *application) positionSearchEditAt(now time.Time) bool {
 	y := int(math.Round(top * a.panelScale))
 	w := int(math.Round(right*a.panelScale)) - x
 	h := a.draw.px(b.y+b.h) - a.draw.px(b.y)
+	x += ox
+	y += oy
 	nextRect := box{x, y, w, h}
 	if nextRect != a.lastEditRect {
 		a.lastEditRect = nextRect
@@ -452,6 +497,9 @@ func (a *application) navOrderRank(id string) int {
 }
 
 func (a *application) headerLayout(now time.Time) headerMetrics {
+	if a.inWork() {
+		return headerMetrics{search: box{354, 16, 380, 42}, edit: box{387, 25, 302, 24}, clear: box{697, 22, 30, 30}}
+	}
 	order := a.prefs.navOrder()
 	var pinnedW [3]int
 	for i := 0; i < 3; i++ {
@@ -465,6 +513,7 @@ func (a *application) headerLayout(now time.Time) headerMetrics {
 }
 
 func (a *application) activateNavModule(id string, now time.Time) {
+	a.expandStrip()
 	a.stopShortcutRecording()
 	a.setNavDrawer(navDrawerClosed, -1, now)
 	prevMod := a.activeNavModuleID()
@@ -670,6 +719,10 @@ func (a *application) scrollPage(amount int) {
 }
 
 func (a *application) panelWheel(w, l uintptr) {
+	if a.strip {
+		a.stripScroll(w)
+		return
+	}
 	if a.settings || a.converting || a.standby {
 		return
 	}
@@ -727,6 +780,7 @@ func (a *application) setCategory(id string) {
 }
 
 func (a *application) changeSettings(show bool) {
+	a.expandStrip()
 	if a.settings != show {
 		dir := 1
 		if !show {
@@ -786,7 +840,7 @@ func (a *application) panelClick(x, y int, right bool) {
 	a.preview = false
 	hit := func(target box) bool { return target.inside(x, y) }
 	if right {
-		if a.converting {
+		if a.converting || a.memoMode || a.deckMode || a.settings || a.standby {
 			return
 		}
 		if tile := a.hitTile(x, y); !a.settings && tile >= 0 {
@@ -794,7 +848,11 @@ func (a *application) panelClick(x, y int, right bool) {
 		}
 		return
 	}
-	if hit(closeKey) {
+	if a.inWork() && hit(workBack) {
+		a.workBackAction()
+		return
+	}
+	if !a.inWork() && hit(closeKey) {
 		a.hidePanel()
 		return
 	}
@@ -960,12 +1018,18 @@ func (a *application) panelClick(x, y int, right bool) {
 		case a.settingsPage == aboutPage && hit(licensesKey):
 			a.showLicenses()
 		case a.settingsPage == basicPage && (hit(clickMode) || hit(hoverMode)):
-			a.prefs.OpenOnHover = hit(hoverMode)
-			a.prefs.save()
+			if a.desk.shell.windowed != hit(hoverMode) {
+				a.surfaceCmd("fit")
+			}
 		case a.settingsPage == basicPage && hit(topmostKey):
 			a.setTopmost()
 		case a.settingsPage == basicPage && hit(edgeHideKey):
-			a.toggleEdgeHide()
+			a.prefs.FixedLyrics = !a.prefs.FixedLyrics
+			if a.prefs.FixedLyrics {
+				a.prefs.HideBuddyLyrics = false
+			}
+			a.prefs.save()
+			a.updateLyricOverlay(now)
 		case a.settingsPage == basicPage && hit(startupOption):
 			a.toggleStartup()
 		case a.settingsPage == basicPage && hit(fullscreenKey):
@@ -1046,7 +1110,13 @@ func (a *application) panelClick(x, y int, right bool) {
 	case actionsVisible && hit(copyKey) && a.selected >= 0:
 		a.choose(a.results[a.selected], true)
 	case actionsVisible && hit(insertKey) && a.selected >= 0:
-		a.choose(a.results[a.selected], false)
+		if a.copyMode() {
+			if a.copyGlyphs([]string{a.catalog.items[a.results[a.selected]].Glyph}) {
+				a.leaveSurface()
+			}
+		} else {
+			a.choose(a.results[a.selected], false)
+		}
 	default:
 		if tile := a.hitTile(x, y); tile >= 0 {
 			a.selectVisibleTile(tile, keyboardActive(vkControl))
@@ -1077,6 +1147,9 @@ func (a *application) isActiveSettingsTarget(x, y int) bool {
 }
 
 func (a *application) interactivePoint(x, y int) bool {
+	if a.inWork() && workBack.inside(x, y) {
+		return true
+	}
 	hdr := a.headerLayout(time.Now())
 	if a.navDrawerMode != navDrawerClosed {
 		if a.navDrawerHoverID(hdr, x, y) >= 0 {
@@ -1123,11 +1196,21 @@ func (a *application) interactivePoint(x, y int) bool {
 }
 
 func (a *application) trackPanelPointer(position point, now time.Time) {
+	if a.strip {
+		x, y := a.panelPoint(position)
+		if x != a.hoverX || y != a.hoverY {
+			a.hoverX = x
+			a.hoverY = y
+			a.requestFrame()
+		}
+		return
+	}
 	if !a.opened {
 		return
 	}
 	if a.followsPointer() {
-		a.pickerMotion.followPointer(now, float64(position.X)/a.panelScale, float64(position.Y)/a.panelScale, a.prefs.ReduceMotion)
+		ox, oy := a.workOffset()
+		a.pickerMotion.followPointer(now, float64(int(position.X)-ox)/a.panelScale, float64(int(position.Y)-oy)/a.panelScale, a.prefs.ReduceMotion)
 	}
 	if a.panelPointer != position {
 		a.panelPointer = position
@@ -1158,7 +1241,7 @@ func (a *application) updatePanelHover(now time.Time, moved bool) {
 		if a.isOverflowModule(a.activeNavModuleID()) || a.navDrawerMode == navDrawerExpand {
 			hoverTab = 3
 		}
-	// Top-right Settings button intentionally excluded from hoverTab so it never expands on hover.
+		// Top-right Settings button intentionally excluded from hoverTab so it never expands on hover.
 	}
 	if a.pickerMotion.updateHeader(now, a.activeHeaderTab(), hoverTab, a.prefs.ReduceMotion) {
 		if a.draw != nil {
@@ -1187,7 +1270,7 @@ func (a *application) updatePanelHover(now time.Time, moved bool) {
 			a.requestFrame()
 		}
 	}
-	if a.settings || a.converting || a.deckMode || m.page.active(now) {
+	if a.settings || a.memoMode || a.converting || a.deckMode || m.page.active(now) {
 		a.pickerMotion.hoverTile(now, -1)
 		return
 	}
@@ -1203,7 +1286,7 @@ func (a *application) updatePanelHover(now time.Time, moved bool) {
 }
 
 func (a *application) followsPointer() bool {
-	return trackingEnabled(a.prefs.FollowCursor, a.converting || a.deckMode, a.settings)
+	return !a.strip && !a.prefs.ReduceMotion && !a.memoEditorActive() && trackingEnabled(a.prefs.FollowCursor, a.converting || a.deckMode, a.settings)
 }
 func (a *application) redraw() {
 	if a.draw != nil {
@@ -1213,13 +1296,19 @@ func (a *application) redraw() {
 }
 func (a *application) requestFrame() {
 	if a.opened && a.panel != 0 {
-		call(invalidateRect, a.panel, 0, 0)
+		if a.inWork() {
+			v := a.view
+			r := winRect{int32(v.x), int32(v.y), int32(v.x + v.w), int32(v.y + v.h)}
+			call(invalidateRect, a.panel, uintptr(unsafe.Pointer(&r)), 0)
+		} else {
+			call(invalidateRect, a.panel, 0, 0)
+		}
 	}
 }
 
 func (a *application) over(b box) bool { return b.inside(a.hoverX, a.hoverY) }
 
-func (a *application) paintPanel(window uintptr) {
+func (a *application) paintPanelInto(surface uintptr) {
 	now := time.Now()
 	if a.memos.timer.running {
 		a.stepMemoTimer(now)
@@ -1256,12 +1345,7 @@ func (a *application) paintPanel(window uintptr) {
 	}
 	a.updatePanelHover(now, false)
 
-	var paint paintStruct
-	surface := call(beginPaint, window, uintptr(unsafe.Pointer(&paint)))
-	if surface != 0 {
-		a.compositePanel(now, surface)
-		call(endPaint, window, uintptr(unsafe.Pointer(&paint)))
-	}
+	a.compositePanel(now, surface)
 	if editMoved || a.editNeedsRedraw {
 		a.editNeedsRedraw = false
 		a.flushNativeEdits()
@@ -1274,7 +1358,7 @@ func (a *application) syncHeaderTimer(now time.Time) {
 	if a.buddy == 0 {
 		return
 	}
-	want := a.opened && !a.prefs.ReduceMotion && a.pickerMotion.headerActive(now)
+	want := a.opened && !a.inWork() && !a.prefs.ReduceMotion && a.pickerMotion.headerActive(now)
 	if want && !a.headerTimer {
 		a.headerTimer = true
 		call(setTimer, a.buddy, headerTimerID, 16, 0)

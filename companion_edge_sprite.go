@@ -6,6 +6,7 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"os"
 )
 
 type spritePixel func(x, y int, b, g, r, a uint8)
@@ -16,7 +17,7 @@ type edgeArt struct {
 }
 
 func loadEdgeArt() (edgeArt, error) {
-	file, err := assets.Open("assets/kay-edge.png")
+	file, err := os.Open("assets/kay-edge.png")
 	if err != nil {
 		return edgeArt{}, err
 	}

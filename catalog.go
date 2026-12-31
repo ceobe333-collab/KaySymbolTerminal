@@ -11,7 +11,7 @@ import (
 	"unicode"
 )
 
-//go:embed assets/*.png assets/*.otf assets/*.gz assets/*.txt
+//go:embed assets/*.otf assets/*.gz assets/*.txt
 var assets embed.FS
 
 type category struct {

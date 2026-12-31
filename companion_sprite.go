@@ -6,11 +6,12 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"os"
 )
 
 func loadCompanionPoses() ([poseCount]*image.RGBA, error) {
 	var poses [poseCount]*image.RGBA
-	file, err := assets.Open("assets/kay-interactions.png")
+	file, err := os.Open("assets/kay-interactions.png")
 	if err != nil {
 		return poses, err
 	}

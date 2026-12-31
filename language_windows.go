@@ -10,7 +10,7 @@ func (a *application) ui(chinese, english string) string {
 }
 
 func (a *application) title() string {
-	return a.ui(appName, appNameEN)
+	return a.ui(appName, appNameEN) + "  v" + appVersion
 }
 
 func (a *application) panelTitle() string {

@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	tapePhaseIdle = iota
+	tapePhaseIdle       = iota
 	tapePhaseRackTake   // Deck already empty: chosen cassette rises UP out of rack -> Loading
 	tapePhaseEjecting   // Deck has a cassette: old rises UP out of deck; if swapping, new also rises UP out of rack
 	tapePhaseLoading    // New drops DOWN into deck; if swapping, old drops DOWN into rack
@@ -25,7 +25,7 @@ const (
 
 const (
 	tapeRackSlotCount       = 6
-	tapeActiveSlotCount     = 2 // 01 Endfield Industrial & 02 Rhine Lab Access OS active; 03..06 upcoming
+	tapeActiveSlotCount     = 1 // Only END-01 can be mounted in this build.
 	tapeRackTakeDuration    = 150 * time.Millisecond
 	tapeEjectDuration       = 170 * time.Millisecond
 	tapeLoadDuration        = 210 * time.Millisecond
@@ -71,18 +71,6 @@ type tapeCartridge struct {
 	Tracks  []tapeTrack
 }
 
-type tapePreviewCart struct {
-	Index  string
-	Code   string
-	NameZH string
-	NameEN string
-	RefZH  string
-	RefEN  string
-	SubZH  string
-	SubEN  string
-	Stamp  string
-}
-
 var tapeCartridges = [2]tapeCartridge{
 	{
 		ThemeID: themeEndfield,
@@ -117,53 +105,6 @@ var tapeCartridges = [2]tapeCartridge{
 	},
 }
 
-var tapePreviewCarts = [4]tapePreviewCart{
-	{
-		Index:  "03",
-		Code:   "DQR-03",
-		NameZH: "祀的画",
-		NameEN: "Si's Painting",
-		RefZH:  "丹青渡",
-		RefEN:  "Ink & Celadon",
-		SubZH:  "水墨青绿 · 朱砂印",
-		SubEN:  "CELADON INK · SEAL",
-		Stamp:  "祀",
-	},
-	{
-		Index:  "04",
-		Code:   "CLS-04",
-		NameZH: "可露希尔",
-		NameEN: "Closure",
-		RefZH:  "卫戍协议：规程",
-		RefEN:  "Stronghold TV",
-		SubZH:  "霓虹紫黑 · 小电视",
-		SubEN:  "NEON CRT · CLOSURE",
-		Stamp:  "TV",
-	},
-	{
-		Index:  "05",
-		Code:   "SRC-05",
-		NameZH: "叙拉古人",
-		NameEN: "Il Siracusano",
-		RefZH:  "叙拉古人 · 揭幕者",
-		RefEN:  "Siracusa Noir",
-		SubZH:  "暗酒红 · 鎏金面具",
-		SubEN:  "CRIMSON · GILDED",
-		Stamp:  "◆",
-	},
-	{
-		Index:  "06",
-		Code:   "KZM-06",
-		NameZH: "卡西米尔",
-		NameEN: "Kazimierz",
-		RefZH:  "长夜临光",
-		RefEN:  "Near Light",
-		SubZH:  "曜石黑金 · 霓虹耀光",
-		SubEN:  "OBSIDIAN GOLD · NEON",
-		Stamp:  "✦",
-	},
-}
-
 // Single-source-of-truth geometry for Deck Studio Stage 01 (Tape Deck + Vertical Hover-Accordion Archive Rack)
 // Canvas below 3-segment switch bar: x=16..888 (872px), y=128..504 (376px).
 var (
@@ -187,9 +128,9 @@ var (
 	tapeNextBtn       = box{136, 380, 48, 42}
 	tapeRecBtn        = box{186, 380, 52, 42}
 	tapeEjectBtn      = box{240, 380, 44, 42}
-	tapeRewBtn        = box{296, 378, 58, 46}  // Dedicated -10s / Hold Rewind
-	tapeTrackBtn      = box{360, 378, 66, 46}  // Pure numeric "01/04" playlist jump (no duplicate title!)
-	tapeFfBtn         = box{432, 378, 58, 46}  // Dedicated +10s / Hold Fast-Forward
+	tapeRewBtn        = box{296, 378, 58, 46} // Dedicated -10s / Hold Rewind
+	tapeTrackBtn      = box{360, 378, 66, 46} // Pure numeric "01/04" playlist jump (no duplicate title!)
+	tapeFfBtn         = box{432, 378, 58, 46} // Dedicated +10s / Hold Fast-Forward
 	tapeMuteBtn       = box{498, 378, 58, 46}
 
 	tapeAudioStripBox = box{30, 438, 526, 52}
@@ -201,21 +142,16 @@ var (
 	tapeRackInnerBox = box{586, 160, 300, 338} // Strict clip & accordion layout interior
 )
 
-func tapeIndexForTheme(id string) int {
-	if id == themeRhineLab {
-		return 1
-	}
-	return 0
-}
+func tapeIndexForTheme(id string) int { return 0 }
 
 type tapeDeckState struct {
-	loadedIdx     int
-	ejected       bool
-	trackIdx      [2]int
-	playing       bool
-	muted         bool
-	volume        float64 // 0.0..1.0 controlled by interactive GAIN fader
-	playMode      int     // playModeSeq / playModeSingle / playModeShuffle / playModeOnce
+	loadedIdx      int
+	ejected        bool
+	trackIdx       [2]int
+	playing        bool
+	muted          bool
+	volume         float64 // 0.0..1.0 controlled by interactive GAIN fader
+	playMode       int     // playModeSeq / playModeSingle / playModeShuffle / playModeOnce
 	draggingGain   bool
 	draggingSeek   bool
 	draggingStem   bool
@@ -319,7 +255,7 @@ func (s *tapeDeckState) currentTrack() tapeTrack {
 	idx := clamp(s.loadedIdx, 0, len(tapeCartridges)-1)
 	tracks := s.tracksForCart(idx)
 	if len(tracks) == 0 {
-		return tapeTrack{Title: "No Track", DurSec: 180}
+		return tapeTrack{Title: "—", DurSec: 0}
 	}
 	return tracks[s.currentTrackIndex()]
 }
@@ -696,7 +632,7 @@ func (s *tapeDeckState) rackHitSlot(x, y int, now time.Time, reduced bool) int {
 	}
 	slots, boxes := s.rackLayoutBoxes(now, reduced)
 	for i, b := range boxes {
-		if b.inside(x, y) {
+		if slotEnabled(slots[i]) && b.inside(x, y) {
 			return slots[i]
 		}
 	}
@@ -737,6 +673,9 @@ func (s *tapeDeckState) rackPullLevel(slot int, now time.Time, reduced bool) flo
 }
 
 func (s *tapeDeckState) switchLoadedThemeReset(newIdx int) {
+	if !slotEnabled(newIdx) {
+		return
+	}
 	changedTheme := s.loadedIdx != newIdx
 	s.loadedIdx = newIdx
 	s.ejected = false
@@ -752,7 +691,7 @@ func (s *tapeDeckState) switchLoadedThemeReset(newIdx int) {
 }
 
 func (s *tapeDeckState) requestLoad(idx int, now time.Time, reduced bool) (instantThemeID string, started bool) {
-	if idx < 0 || idx >= tapeActiveSlotCount {
+	if !slotEnabled(idx) {
 		return "", false
 	}
 	if !s.ejected && s.phase == tapePhaseIdle && s.loadedIdx == idx {
@@ -942,4 +881,19 @@ func (s *tapeDeckState) animating(now time.Time, reduced bool, visible bool) boo
 		}
 	}
 	return false
+}
+
+// A reordered library must not relabel a currently playing MCI stream.
+func (s *tapeDeckState) relocatePlaying(id string) {
+	s.playHistory = nil
+	s.shuffleOrder = nil
+	s.shufflePos = 0
+	for i, tr := range s.tracksForCart(s.loadedIdx) {
+		if tr.ID == id {
+			s.trackIdx[s.loadedIdx] = i
+			return
+		}
+	}
+	s.currentTrackIndex()
+	s.resetTrackPosition()
 }
